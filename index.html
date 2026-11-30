@@ -1114,6 +1114,62 @@ v15RenderSiteConnect=function(){
 const v175BootBase=boot;
 boot=async function(){await v175BootBase();document.querySelector('.top .tiny').textContent='V17.5 · Gmail & créneaux · Propriétaire';render()};
 
+// V17.6 — demandes du site classées et créneaux intégrés au planning propriétaire.
+const v176SiteLeadLabel=siteLeadFormLabel;
+siteLeadFormLabel=function(value){
+  if(value==='devis_vitres_teintees')return 'Rendez-vous vitres teintées';
+  if(value==='devis')return 'Devis / rendez-vous';
+  return v176SiteLeadLabel(value);
+};
+function v176IsBooking(lead){return lead?.payload?.['Intégration planning']==='oui' && lead.payload['Type de demande']==='Rendez-vous'}
+function v176DateTime(value){
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(value||'')))return null;
+  const date=new Date(value);return Number.isFinite(date.getTime())?date.toISOString():null;
+}
+const v176LeadCard=siteLeadCard;
+siteLeadCard=function(lead,compact=false){
+  let html=v176LeadCard(lead,compact);
+  const label=v176IsBooking(lead)?'📅 Rendez-vous demandé':'📄 Devis / demande';
+  const badge=`<span class="status ${v176IsBooking(lead)?'warn':'purple'}" style="display:inline-block;margin-bottom:6px">${label}</span>`;
+  const title=esc(lead.name||lead.vehicle||lead.email||'Demande site');
+  return html.replace(`<b>${title}</b>`,badge+`<b style="display:block">${title}</b>`);
+};
+async function v176ImportBookings(){
+  if(!syncCfg?.token||shouldBootEmployee())return;
+  let changed=false;
+  for(const lead of siteLeads){
+    if(!v176IsBooking(lead)||!lead.submission_id)continue;
+    const date=v176DateTime(lead.preferred_date);
+    if(!date||Date.parse(date)<Date.now()-86400000)continue;
+    if(state.appts.some(a=>a.siteSubmissionId===lead.submission_id||a.id==='site-rdv-'+lead.submission_id))continue;
+    const email=String(lead.email||'').trim().toLowerCase(),phone=String(lead.phone||'').replace(/\D/g,'');
+    let client=state.clients.find(c=>(email&&c.email?.toLowerCase()===email)||(phone&&String(c.phone||'').replace(/\D/g,'')===phone));
+    if(!client){
+      client={id:'site-client-'+lead.submission_id,name:lead.name||'Contact du site',phone:lead.phone||'',email,vehicle:lead.vehicle||'',createdAt:isoNow()};
+      state.clients.push(client);
+    }
+    let match=state.appts.find(a=>a.clientId===client.id && Math.abs(Date.parse(a.date)-Date.parse(date))<15*60000 && a.service===lead.service);
+    if(match){match.siteSubmissionId=lead.submission_id;changed=true;continue}
+    state.appts.push({id:'site-rdv-'+lead.submission_id,siteSubmissionId:lead.submission_id,
+      siteLeadId:lead.id,clientId:client.id,service:lead.service||'Prestation à préciser',
+      vehicle:lead.vehicle||'',date,duration:Math.max(.5,Number(state.services.find(x=>x.name===lead.service)?.duration)||2),
+      price:0,status:'À confirmer',notes:['Demande reçue sur le site · à confirmer avec le client',lead.message||'',lead.payload?._reference?'Référence '+lead.payload._reference:''].filter(Boolean).join('\n'),createdAt:lead.created_at||isoNow()});
+    changed=true;
+  }
+  if(changed){await save(true);render()}
+}
+const v176LoadSiteLeads=loadSiteLeads;
+loadSiteLeads=async function(silent=true){await v176LoadSiteLeads(silent);if(!siteLeadsError)await v176ImportBookings()};
+const v176LeadToAppt=siteLeadToAppt;
+siteLeadToAppt=function(id){let lead=getSiteLead(id),appt=state.appts.find(a=>a.siteLeadId===id||a.siteSubmissionId===lead?.submission_id);if(appt)return modal('apptEdit',appt.id);return v176LeadToAppt(id)};
+const v176Modal=modal;
+modal=function(type,id){v176Modal(type,id);if(type==='apptEdit'){
+  const appt=apptBy(id);
+  if(appt?.status==='Confirmé')sheet.insertAdjacentHTML('beforeend',`<button class="ghost full" style="margin-top:10px" onclick="addApptCalendar('${appt.id}')">Ajouter au calendrier du téléphone (.ics)</button>`);
+}};
+const v176Boot=boot;
+boot=async function(){await v176Boot();document.querySelector('.top .tiny').textContent='V17.6 · Devis & RDV distincts · Propriétaire';await loadSiteLeads(true);render()};
+
 if(shouldBootEmployee()) employeeBoot(); else boot();
 
 </script>
