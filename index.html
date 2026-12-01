@@ -405,7 +405,7 @@ function toLocalInput(v){if(!v)return'';let d=new Date(v),p=n=>String(n).padStar
 async function saveClientEdit(id){let c=clientBy(id);c.name=ecn.value.trim();c.phone=ecph.value;c.email=ecem.value;c.address=ecaddr.value;c.vehicle=ecveh.value;c.plate=ecplate.value;c.km=+eckm.value||0;c.notes=ecnotes.value;await save();closeM()}
 async function deleteClient(id){let c=clientBy(id);if(!c||!confirm(`Supprimer ${c.name} ? Les RDV existants seront conservés sans fiche client.`))return;state.clients=state.clients.filter(x=>x.id!==id);state.appts.forEach(a=>{if(a.clientId===id)a.clientId=''});state.quotes.forEach(q=>{if(q.clientId===id)q.clientId=''});await save();closeM();renderClients()}
 async function saveApptEdit(id){let a=apptBy(id);a.service=easrv.value;a.vehicle=eaveh.value;a.price=+eaprice.value||0;a.duration=+eadur.value||0;a.date=new Date(eadt.value).toISOString();a.status=eastatus.value;a.employeeId=document.getElementById('eaemployee')?.value||'';a.notes=eanotes.value;await save();closeM()}
-async function deleteAppt(id){let a=apptBy(id);if(!a||!confirm('Supprimer définitivement ce rendez-vous ?'))return;state.appts=state.appts.filter(x=>x.id!==id);state.payments=state.payments.filter(p=>p.apptId!==id);await save();closeM()}
+async function deleteAppt(id){let a=apptBy(id);if(!a||!confirm('Supprimer définitivement ce rendez-vous ?'))return;if(a.siteSubmissionId){ensureSyncMeta(state).syncMeta.tombstones.appts['site-rdv-'+a.siteSubmissionId]=isoNow()}state.appts=state.appts.filter(x=>x.id!==id);state.payments=state.payments.filter(p=>p.apptId!==id);await save();closeM()}
 async function saveStockEdit(id){let x=state.stock.find(s=>s.id===id);x.name=esn.value;x.qty=+esq.value||0;x.min=+esmin.value||0;x.cost=+escost.value||0;x.width=+eswidth.value||null;x.supplier=essup.value;await save();closeM();renderStock()}
 async function savePayEdit(id){let p=state.payments.find(x=>x.id===id);p.amount=+epam.value||0;p.type=eptype.value;p.method=epmethod.value;p.note=epnote.value;await save();closeM();if(activeMore==='finances')renderMore()}
 async function saveExpenseEdit(id){let e=state.expenses.find(x=>x.id===id);e.label=eel.value;e.amount=+eeam.value||0;e.category=eecat.value;e.method=eemethod.value;await save();closeM();if(activeMore==='finances')renderMore()}
@@ -1141,7 +1141,12 @@ async function v176ImportBookings(){
     if(!v176IsBooking(lead)||!lead.submission_id)continue;
     const date=v176DateTime(lead.preferred_date);
     if(!date||Date.parse(date)<Date.now()-86400000)continue;
-    if(state.appts.some(a=>a.siteSubmissionId===lead.submission_id||a.id==='site-rdv-'+lead.submission_id))continue;
+    const key='site-rdv-'+lead.submission_id;
+    if(state.syncMeta?.tombstones?.appts?.[key]||lead.status==='archive')continue;
+    const raw=String(lead.payload?.['Prix vitres teintées']||'').trim();
+    const price=/^\d+(?:[ \u00a0\u202f]\d{3})*(?:[,.]\d{1,2})?\s*€\s*$/.test(raw)?Number(raw.replace(/[\s€]/g,'').replace(',','.')):0;
+    const imported=state.appts.find(a=>a.siteSubmissionId===lead.submission_id||a.id===key);
+    if(imported){if(!imported.price&&price&&!imported.sitePriceImported){imported.price=price;imported.sitePriceImported=true;changed=true}continue}
     const email=String(lead.email||'').trim().toLowerCase(),phone=String(lead.phone||'').replace(/\D/g,'');
     let client=state.clients.find(c=>(email&&c.email?.toLowerCase()===email)||(phone&&String(c.phone||'').replace(/\D/g,'')===phone));
     if(!client){
@@ -1149,11 +1154,11 @@ async function v176ImportBookings(){
       state.clients.push(client);
     }
     let match=state.appts.find(a=>a.clientId===client.id && Math.abs(Date.parse(a.date)-Date.parse(date))<15*60000 && a.service===lead.service);
-    if(match){match.siteSubmissionId=lead.submission_id;changed=true;continue}
+    if(match){match.siteSubmissionId=lead.submission_id;if(!match.price&&price){match.price=price;match.sitePriceImported=true}changed=true;continue}
     state.appts.push({id:'site-rdv-'+lead.submission_id,siteSubmissionId:lead.submission_id,
       siteLeadId:lead.id,clientId:client.id,service:lead.service||'Prestation à préciser',
       vehicle:lead.vehicle||'',date,duration:Math.max(.5,Number(state.services.find(x=>x.name===lead.service)?.duration)||2),
-      price:0,status:'À confirmer',notes:['Demande reçue sur le site · à confirmer avec le client',lead.message||'',lead.payload?._reference?'Référence '+lead.payload._reference:''].filter(Boolean).join('\n'),createdAt:lead.created_at||isoNow()});
+      price,sitePriceImported:!!price,status:'À confirmer',notes:['Demande reçue sur le site · à confirmer avec le client',lead.message||'',lead.payload?._reference?'Référence '+lead.payload._reference:''].filter(Boolean).join('\n'),createdAt:lead.created_at||isoNow()});
     changed=true;
   }
   if(changed){await save(true);render()}
@@ -1168,7 +1173,7 @@ modal=function(type,id){v176Modal(type,id);if(type==='apptEdit'){
   if(appt?.status==='Confirmé')sheet.insertAdjacentHTML('beforeend',`<button class="ghost full" style="margin-top:10px" onclick="addApptCalendar('${appt.id}')">Ajouter au calendrier du téléphone (.ics)</button>`);
 }};
 const v176Boot=boot;
-boot=async function(){await v176Boot();document.querySelector('.top .tiny').textContent='V17.6 · Devis & RDV distincts · Propriétaire';await loadSiteLeads(true);render()};
+boot=async function(){await v176Boot();document.querySelector('.top .tiny').textContent='V17.7 · Planning & tarifs · Propriétaire';await loadSiteLeads(true);render()};
 
 if(shouldBootEmployee()) employeeBoot(); else boot();
 
