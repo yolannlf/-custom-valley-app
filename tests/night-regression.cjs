@@ -8,7 +8,7 @@ const read=f=>fs.readFileSync(path.join(root,f),'utf8');
 const sandbox=vm.createContext({console,Intl,Date});
 const files=['cv-night-search.js','cv-night-workshop.js','cv-night-nav.js','cv-night-planning.js','cv-night-quotes.js','crm-v19.js'];
 for(const f of files)new vm.Script(read(f),{filename:f}).runInContext(sandbox);
-new vm.Script(read('cv-intake.js'),{filename:'cv-intake.js'});
+new vm.Script(read('cv-intake.js'),{filename:'cv-intake.js'}).runInContext(sandbox);
 const html=read('index.html');
 for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))if(!/\bsrc\s*=|json/i.test(m[1]))new vm.Script(m[2],{filename:'index.html:inline'});
 for(const m of html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)){if(!/^(?:https?:|\/\/)/i.test(m[1]))assert.ok(fs.existsSync(path.join(root,m[1].split('?')[0])),m[1]);}
@@ -28,4 +28,6 @@ assert.equal(checks({appts:[{id:'site-rdv-X',status:'Confirmé',date:'2026-12-28
 const quoteRows=get('cvNightQuoteRows');const q=quoteRows({...snapshot,quotes:[quote,{id:'q2',status:'Envoyé',date:'2026-12-15T08:00:00+01:00',validUntil:'2026-12-24T08:00:00+01:00',total:200},{id:'q3',status:'Accepté',date:'2026-12-15T08:00:00+01:00',validUntil:'2026-12-24T08:00:00+01:00',total:300}]},'all','',at);
 assert.equal(q.counts.follow,1);assert.equal(q.counts.soon,1);assert.equal(q.counts.expired,1);assert.equal(q.total,600);assert.equal(q.rows.find(x=>x.id==='q3').expired,false);
 const quick=get('cvNightQuickCounts')(snapshot,[{status:'nouveau',payload:{}},{status:'archive'},{status:'nouveau',payload:{_booking_status:'confirmed'}},{status:'nouveau',payload:{_booking_status:'cancelled'}}]);assert.equal(quick.quotes,1);assert.equal(quick.stock,1);assert.equal(quick.leads,1);
+const prompt=get('cvIntakeNotePrompt'),incomplete=get('cvIntakeIncompleteZone');const draft=prompt('Rayure constatée','Carrosserie');assert.ok(draft.changed);assert.equal(incomplete(draft.text),'Carrosserie');assert.equal(incomplete(draft.text+'Impact'),'');assert.equal(prompt(draft.text,'Carrosserie').changed,false);assert.equal(prompt('x'.repeat(3999),'Habitacle').changed,false);
+const intakeMerge=get('cvIntakeMerge'),signed={digest:'test-digest',document:{signedAt:'2026-12-27T09:00:00Z',notes:'Original signé'}},merged=intakeMerge({a:{draft:{notes:'Brouillon',updatedAt:'2026-12-27T12:00:00Z'},signed:[]}},{a:{draft:null,signed:[signed]}});assert.equal(merged.a.draft,null);assert.equal(merged.a.signed[0].document.notes,'Original signé');
 console.log('PASS : syntaxe HTML/JS, liens scripts, recherche, CRM, atelier, planning, devis, raccourcis.');
