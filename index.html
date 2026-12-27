@@ -179,6 +179,15 @@ html,body{background:var(--cv-bg);color:var(--cv-ink)}
 #app .cal-day,#app .cal-chip{background:#fff;color:var(--cv-ink);border-color:var(--cv-line)}
 #app .cal-day.on,#app .cal-day.selected{background:#efe3ff;border-color:#a473d6}
 #app button:focus-visible,.sheet button:focus-visible{outline-color:#7239be}
+/* Palette claire existante : contraste des formulaires et repères actifs. */
+#app .field label,.sheet .field label{color:var(--cv-muted);font-weight:600}
+#app .field input,#app .field select,#app .field textarea,.sheet input:not([type=checkbox]),.sheet select,.sheet textarea{border-color:#8e7c9e}
+#app input::placeholder,#app textarea::placeholder,.sheet input::placeholder,.sheet textarea::placeholder{color:var(--cv-muted);opacity:1}
+#app .nav button.on{background:#622cb2;color:#fff}
+#app #cv19NewRdvBadge{background:#622cb2!important;color:#fff!important}
+#app .nav button{min-height:44px}
+#app .cv181-banner .cv-kicker{color:#f3e7ff}
+
 .cv181-opening{max-width:900px;margin:auto;padding:28px 16px}
 .cv181-opening header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;font-weight:800}
 .cv181-opening header small{color:var(--cv-accent)}
@@ -198,7 +207,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
  #app .nav{bottom:0}
 }
 </style><link rel="stylesheet" href="crm-v19.css?v=1">
-<link rel="stylesheet" href="cv-intake.css?v=1"><script src="cv-intake.js?v=4"></script><script src="crm-v19.js?v=7"></script><script src="cv-night-search.js?v=1"></script><script src="cv-night-workshop.js?v=1"></script><script src="cv-night-nav.js?v=1"></script>
+<link rel="stylesheet" href="cv-intake.css?v=1"><script src="cv-intake.js?v=4"></script><script src="crm-v19.js?v=7"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=2"></script>
 </head>
 <body class="cv181-loading">
 <section class="cv181-opening" id="cv181-opening" aria-label="Ouverture de Custom Valley">
