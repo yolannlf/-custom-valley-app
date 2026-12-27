@@ -209,7 +209,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
  #app .nav{bottom:0}
 }
 </style><link rel="stylesheet" href="crm-v19.css?v=1">
-<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=10"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=2"></script><script src="cv-night-planning.js?v=1"></script><script src="cv-night-quotes.js?v=1"></script>
+<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=10"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=2"></script><script src="cv-night-planning.js?v=1"></script><script src="cv-night-quotes.js?v=1"></script><script src="cv-night-stock.js?v=1"></script>
 </head>
 <body class="cv181-loading">
 <section class="cv181-opening" id="cv181-opening" aria-label="Ouverture de Custom Valley">
@@ -409,8 +409,23 @@ function stockFields(){let roll=['Films vitres teintées','Covering / PPF'].incl
 async function addClient(){if(!n.value.trim())return alert('Nom obligatoire');state.clients.push({id:uid(),name:n.value.trim(),phone:ph.value,email:em.value,address:caddress.value,vehicle:veh.value,plate:plate.value,km:+km.value||0,notes:notes.value,createdAt:isoNow()});addActivity('client','Nouveau client',n.value.trim());await save();closeM()}
 async function addAppt(){let serviceEl=document.getElementById('srv'),dateEl=document.getElementById('dt'),clientEl=document.getElementById('cl'),vehicleEl=document.getElementById('veh2'),priceEl=document.getElementById('price'),depositEl=document.getElementById('deposit'),durationEl=document.getElementById('dur'),statusEl=document.getElementById('astatus'),notesEl=document.getElementById('anotes');if(!serviceEl?.value||!dateEl?.value)return alert('Prestation et date obligatoires');let when=new Date(dateEl.value);if(Number.isNaN(when.getTime()))return alert('Date ou heure invalide');let a={id:uid(),clientId:clientEl?.value||'',service:serviceEl.value,vehicle:vehicleEl?.value||'',price:+priceEl?.value||0,date:when.toISOString(),duration:+durationEl?.value||2,status:statusEl?.value||'Confirmé',employeeId:document.getElementById('aemployee')?.value||'',notes:notesEl?.value||'',clientNote:document.getElementById('aclientnote')?.value?.trim().slice(0,1000)||'',createdAt:isoNow()};state.appts.push(a);if(+depositEl?.value>0)state.payments.push({id:uid(),apptId:a.id,amount:+depositEl.value,type:'Acompte',method:'Acompte',date:isoNow(),note:'Acompte saisi avec le RDV'});addActivity('appt','Nouveau rendez-vous',`${a.service} · ${euro(a.price)}`);await save();closeM()}
 async function saveApptStatus(id){let a=apptBy(id);a.status=editStatus.value;addActivity('appt','Statut RDV modifié',`${a.service} → ${a.status}`);await save();closeM()}
-async function addStock(){let roll=['Films vitres teintées','Covering / PPF'].includes(cat.value),q=+sq.value||0,u=roll?'m':su.value,s={id:uid(),name:sn.value||'Article',cat:cat.value,qty:q,min:+smin.value||0,unit:u,width:roll?(+sw.value||1.52):null,cost:+scost.value||0,supplier:ssup.value,sku:ssku.value,createdAt:isoNow()};state.stock.push(s);state.stockMovements.unshift({id:uid(),stockId:s.id,name:s.name,type:'Entrée',qty:q,unit:u,reason:'Stock initial',date:isoNow()});addActivity('stock','Nouvel article en stock',`${s.name} · ${num(q)} ${u}`);await save();closeM()}
-async function moveStock(i,type){let s=state.stock.find(x=>x.id===i),q=prompt(type==='Sortie'?'Quantité utilisée ?':'Quantité ajoutée ?');q=+String(q).replace(',','.');if(!q||q<0)return;if(type==='Sortie'&&q>s.qty)return alert('Stock insuffisant');s.qty+=(type==='Entrée'?1:-1)*q;state.stockMovements.unshift({id:uid(),stockId:s.id,name:s.name,type,qty:q,unit:s.unit,reason:type==='Sortie'?'Utilisation atelier':'Réapprovisionnement',date:isoNow()});addActivity('stock',type==='Sortie'?'Sortie de stock':'Entrée de stock',`${s.name} · ${num(q)} ${s.unit}`);await save()}
+async function addStock(){
+ const roll=['Films vitres teintées','Covering / PPF'].includes(cat.value),parse=v=>String(v??'').trim()===''?0:Number(String(v).trim().replace(',','.')),q=parse(sq.value),min=parse(smin.value),cost=parse(scost.value),width=roll?(String(sw.value??'').trim()===''?1.52:parse(sw.value)):null,name=String(sn.value||'').trim(),supplier=String(ssup.value||'').trim(),sku=String(ssku.value||'').trim();
+ if(!name)return alert('Renseigne le nom de l’article.');
+ if([q,min,cost].some(x=>!Number.isFinite(x)||x<0)||roll&&(!Number.isFinite(width)||width<=0))return alert('Vérifie les quantités, le seuil, le coût et la largeur : valeurs positives ou nulles (largeur supérieure à zéro).');
+ if(sku&&(state.stock||[]).some(x=>String(x.sku||'').trim().toLowerCase()===sku.toLowerCase()&&String(x.supplier||'').trim().toLowerCase()===supplier.toLowerCase())&&!confirm('Cette référence est déjà enregistrée chez ce fournisseur. Créer quand même un nouvel article ?'))return;
+ const u=roll?'m':su.value,item={id:uid(),name,cat:cat.value,qty:q,min,unit:u,width,cost,supplier,sku,createdAt:isoNow()};
+ state.stock.push(item);state.stockMovements.unshift({id:uid(),stockId:item.id,name:item.name,type:'Entrée',qty:q,unit:u,reason:'Stock initial',date:isoNow()});addActivity('stock','Nouvel article en stock',item.name+' · '+num(q)+' '+u);await save();closeM();
+}
+async function moveStock(id,type){
+ const item=state.stock.find(x=>x.id===id);if(!item||!['Sortie','Entrée'].includes(type))return;
+ const raw=prompt(type==='Sortie'?'Quantité utilisée ?':'Quantité ajoutée ?');if(raw===null)return;
+ const q=Number(String(raw).trim().replace(',','.')),current=Number(item.qty);
+ if(!Number.isFinite(q)||q<=0)return alert('Saisis une quantité strictement positive.');
+ if(!Number.isFinite(current)||current<0)return alert('Quantité actuelle invalide : corrige d’abord l’inventaire.');
+ if(type==='Sortie'&&q>current)return alert('Stock insuffisant');
+ item.qty=current+(type==='Entrée'?q:-q);state.stockMovements.unshift({id:uid(),stockId:item.id,name:item.name,type,qty:q,unit:item.unit,reason:type==='Sortie'?'Utilisation atelier':'Réapprovisionnement',date:isoNow()});addActivity('stock',type==='Sortie'?'Sortie de stock':'Entrée de stock',item.name+' · '+num(q)+' '+item.unit);await save();
+}
 async function deleteStock(id){let s=state.stock.find(x=>x.id===id);if(!s)return;if(!confirm(`Supprimer définitivement « ${s.name} » et son historique de stock ?`))return;state.stock=state.stock.filter(x=>x.id!==id);state.stockMovements=state.stockMovements.filter(m=>m.stockId!==id);addActivity('stock','Article supprimé',s.name);await save();renderStock()}
 async function undoStockMovement(id){let m=state.stockMovements.find(x=>x.id===id);if(!m)return;let s=state.stock.find(x=>x.id===m.stockId);if(!confirm(`Annuler ce mouvement de ${num(m.qty)} ${m.unit} sur ${m.name} ?`))return;if(s){if(m.type==='Entrée'&&+s.qty<+m.qty)return alert('Impossible : le stock actuel est inférieur à cette entrée.');s.qty+=(m.type==='Entrée'?-1:1)*(+m.qty||0)}state.stockMovements=state.stockMovements.filter(x=>x.id!==id);addActivity('stock','Mouvement annulé',`${m.name} · ${m.type}`);await save();renderStock()}
 
@@ -564,7 +579,16 @@ async function saveClientEdit(id){let c=clientBy(id);c.name=ecn.value.trim();c.p
 async function deleteClient(id){let c=clientBy(id);if(!c||!confirm(`Supprimer ${c.name} ? Les RDV existants seront conservés sans fiche client.`))return;state.clients=state.clients.filter(x=>x.id!==id);state.appts.forEach(a=>{if(a.clientId===id)a.clientId=''});state.quotes.forEach(q=>{if(q.clientId===id)q.clientId=''});await save();closeM();renderClients()}
 async function saveApptEdit(id){let a=apptBy(id);a.service=easrv.value;a.vehicle=eaveh.value;a.price=+eaprice.value||0;a.duration=+eadur.value||0;a.date=new Date(eadt.value).toISOString();a.status=eastatus.value;a.employeeId=document.getElementById('eaemployee')?.value||'';a.notes=eanotes.value;a.clientNote=document.getElementById('eaclientnote')?.value?.trim().slice(0,1000)||'';await save();closeM()}
 async function deleteAppt(id){let a=apptBy(id);if(!a||!confirm('Supprimer définitivement ce rendez-vous ?'))return;if(a.siteSubmissionId){ensureSyncMeta(state).syncMeta.tombstones.appts['site-rdv-'+a.siteSubmissionId]=isoNow()}state.appts=state.appts.filter(x=>x.id!==id);state.payments=state.payments.filter(p=>p.apptId!==id);await save();closeM()}
-async function saveStockEdit(id){let x=state.stock.find(s=>s.id===id);x.name=esn.value;x.qty=+esq.value||0;x.min=+esmin.value||0;x.cost=+escost.value||0;x.width=+eswidth.value||null;x.supplier=essup.value;await save();closeM();renderStock()}
+async function saveStockEdit(id){
+ const x=state.stock.find(s=>s.id===id);if(!x)return;
+ const parse=v=>String(v??'').trim()===''?0:Number(String(v).trim().replace(',','.')),q=parse(esq.value),min=parse(esmin.value),cost=parse(escost.value),width=parse(eswidth.value),name=String(esn.value||'').trim();
+ if(!name||[q,min,cost,width].some(v=>!Number.isFinite(v)||v<0))return alert('Renseigne le nom et des valeurs positives ou nulles.');
+ const before=Number(x.qty);let adjustment=null;
+ if(!memberMode&&Number.isFinite(before)&&before>=0&&q!==before){adjustment=typeof cvNightStockAdjustment==='function'?cvNightStockAdjustment(before,q):{type:q>before?'Entrée':'Sortie',qty:Math.abs(q-before),reason:'Correction d’inventaire'};}
+ x.name=name;x.qty=q;x.min=min;x.cost=cost;x.width=width||null;x.supplier=String(essup.value||'').trim();
+ if(adjustment&&adjustment.qty>0){state.stockMovements??=[];state.stockMovements.unshift({id:uid(),stockId:x.id,name:x.name,unit:x.unit,date:isoNow(),...adjustment});addActivity('stock','Inventaire corrigé',x.name+' · '+num(before)+' → '+num(q)+' '+x.unit);}
+ await save();closeM();renderStock();
+}
 async function savePayEdit(id){let p=state.payments.find(x=>x.id===id);p.amount=+epam.value||0;p.type=eptype.value;p.method=epmethod.value;p.note=epnote.value;await save();closeM();if(activeMore==='finances')renderMore()}
 async function saveExpenseEdit(id){let e=state.expenses.find(x=>x.id===id);e.label=eel.value;e.amount=+eeam.value||0;e.category=eecat.value;e.method=eemethod.value;await save();closeM();if(activeMore==='finances')renderMore()}
 const baseStockCardV14=stockCard;
@@ -1702,6 +1726,7 @@ if(typeof installCvNightSearch==='function'){try{installCvNightSearch()}catch(e)
 if(typeof installCvNightNav==='function'){try{installCvNightNav()}catch(e){console.warn('Raccourcis indisponibles',e)}}
 if(typeof installCvNightPlanning==='function'){try{installCvNightPlanning()}catch(e){console.warn('Contrôle planning indisponible',e)}}
 if(typeof installCvNightQuotes==='function'){try{installCvNightQuotes()}catch(e){console.warn('Suivi devis indisponible',e)}}
+if(typeof installCvNightStock==='function'){try{installCvNightStock()}catch(e){console.warn('Filtres de stock indisponibles',e)}}
 // Déverrouiller l'affichage dès que les éléments de l'atelier sont prêts.
 const cv181LayoutReady=v17SetupLayout;
 v17SetupLayout=function(){cv181LayoutReady();document.body.classList.remove('cv181-loading')};
