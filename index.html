@@ -209,7 +209,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
  #app .nav{bottom:0}
 }
 </style><link rel="stylesheet" href="crm-v19.css?v=1">
-<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=10"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=2"></script><script src="cv-night-planning.js?v=1"></script><script src="cv-night-quotes.js?v=1"></script><script src="cv-night-stock.js?v=1"></script><script src="cv-night-finance.js?v=1"></script>
+<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=11"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=2"></script><script src="cv-night-planning.js?v=1"></script><script src="cv-night-quotes.js?v=1"></script><script src="cv-night-stock.js?v=1"></script><script src="cv-night-finance.js?v=1"></script>
 </head>
 <body class="cv181-loading">
 <section class="cv181-opening" id="cv181-opening" aria-label="Ouverture de Custom Valley">
@@ -407,7 +407,26 @@ function addReminderCalendar(id){let r=state.reminders.find(x=>x.id===id);if(!r)
 function exportAllCalendar(){let ev=state.appts.filter(a=>a.status!=='Annulé'&&new Date(a.date)>new Date()).slice(0,50).map(a=>({uid:a.id+'@customvalley.local',start:a.date,end:new Date(new Date(a.date).getTime()+(+a.duration||2)*3600000),title:`Custom Valley — ${a.service}`,note:`${clientBy(a.clientId)?.name||''} ${a.vehicle||''}`}));if(!ev.length)return alert('Aucun prochain rendez-vous');downloadICS(ev,'planning-custom-valley.ics')}
 function stockFields(){let roll=['Films vitres teintées','Covering / PPF'].includes(cat.value);dyn.innerHTML=roll?`<div class="row"><div class="field"><label>Mètres disponibles</label><input id="sq" type="number" step=".1" value="30"></div><div class="field"><label>Alerte à</label><input id="smin" type="number" step=".1" value="5"></div></div><div class="field"><label>Largeur rouleau (m)</label><input id="sw" type="number" step=".01" value="1.52"></div>`:`<div class="row"><div class="field"><label>Quantité</label><input id="sq" type="number" step=".1" value="1"></div><div class="field"><label>Alerte à</label><input id="smin" type="number" step=".1" value="1"></div></div><div class="field"><label>Unité</label><select id="su"><option>unité(s)</option><option>kit(s)</option><option>litre(s)</option><option>kg</option><option>mètre(s)</option><option>rouleau(x)</option></select></div>`;bindIds(dyn)}
 async function addClient(){if(!n.value.trim())return alert('Nom obligatoire');state.clients.push({id:uid(),name:n.value.trim(),phone:ph.value,email:em.value,address:caddress.value,vehicle:veh.value,plate:plate.value,km:+km.value||0,notes:notes.value,createdAt:isoNow()});addActivity('client','Nouveau client',n.value.trim());await save();closeM()}
-async function addAppt(){let serviceEl=document.getElementById('srv'),dateEl=document.getElementById('dt'),clientEl=document.getElementById('cl'),vehicleEl=document.getElementById('veh2'),priceEl=document.getElementById('price'),depositEl=document.getElementById('deposit'),durationEl=document.getElementById('dur'),statusEl=document.getElementById('astatus'),notesEl=document.getElementById('anotes');if(!serviceEl?.value||!dateEl?.value)return alert('Prestation et date obligatoires');let when=new Date(dateEl.value);if(Number.isNaN(when.getTime()))return alert('Date ou heure invalide');let a={id:uid(),clientId:clientEl?.value||'',service:serviceEl.value,vehicle:vehicleEl?.value||'',price:+priceEl?.value||0,date:when.toISOString(),duration:+durationEl?.value||2,status:statusEl?.value||'Confirmé',employeeId:document.getElementById('aemployee')?.value||'',notes:notesEl?.value||'',clientNote:document.getElementById('aclientnote')?.value?.trim().slice(0,1000)||'',createdAt:isoNow()};state.appts.push(a);if(+depositEl?.value>0)state.payments.push({id:uid(),apptId:a.id,amount:+depositEl.value,type:'Acompte',method:'Acompte',date:isoNow(),note:'Acompte saisi avec le RDV'});addActivity('appt','Nouveau rendez-vous',`${a.service} · ${euro(a.price)}`);await save();closeM()}
+let cvNightAppointmentSaving=false;
+async function addAppt(){
+ if(cvNightAppointmentSaving)return false;
+ const serviceEl=document.getElementById('srv'),dateEl=document.getElementById('dt'),clientEl=document.getElementById('cl'),vehicleEl=document.getElementById('veh2'),priceEl=document.getElementById('price'),depositEl=document.getElementById('deposit'),durationEl=document.getElementById('dur'),statusEl=document.getElementById('astatus'),notesEl=document.getElementById('anotes');
+ if(!serviceEl?.value||!dateEl?.value){alert('Prestation et date obligatoires');return false}
+ const when=new Date(dateEl.value),price=Number(priceEl?.value||0),depositAmount=Number(depositEl?.value||0),duration=Number(durationEl?.value);
+ if(!Number.isFinite(when.getTime())||!Number.isFinite(price)||price<0||!Number.isFinite(depositAmount)||depositAmount<0||!Number.isFinite(duration)||duration<=0){alert('Vérifie la date, la durée, le prix et l’acompte.');return false}
+ const qid=String(dateEl.dataset.cvQuoteId||''),quote=qid?(state.quotes||[]).find(q=>String(q.id)===qid):null;
+ if(qid&&!quote){alert('Le devis lié n’existe plus. Ferme ce formulaire et recommence.');return false}
+ if(quote&&(state.appts||[]).some(a=>String(a.quoteId||'')===qid&&a.status!=='Annulé')){alert('Ce devis est déjà lié à un rendez-vous. Ouvre le dossier existant.');return false}
+ const clientId=clientEl?.value||'';
+ if(quote?.clientId&&String(quote.clientId)!==String(clientId)){alert('Le client ne correspond pas au devis. Utilise un nouveau formulaire pour un autre client.');return false}
+ const linked=quote?(state.payments||[]).filter(p=>String(p.quoteId||'')===qid&&!p.apptId):[];
+ const linkedNet=linked.reduce((sum,p)=>{const n=Number(p.amount);return sum+(Number.isFinite(n)&&n>=0?(p.type==='Remboursement'?-n:n):0)},0);
+ if(depositAmount+Math.max(0,linkedNet)>price+.009){alert('L’acompte saisi et les règlements déjà liés dépassent le prix prévu. Vérifie les montants.');return false}
+ let notes=notesEl?.value||'';if(quote&&!notes.includes(String(quote.number||'')))notes=[notes,'Depuis '+String(quote.number||'Devis')].filter(Boolean).join(' · ');
+ const a={id:uid(),clientId,service:serviceEl.value,vehicle:vehicleEl?.value||'',price,date:when.toISOString(),duration,status:statusEl?.value||'Confirmé',employeeId:document.getElementById('aemployee')?.value||'',notes,clientNote:document.getElementById('aclientnote')?.value?.trim().slice(0,1000)||'',createdAt:isoNow(),...(quote?{quoteId:quote.id}:{})};
+ cvNightAppointmentSaving=true;
+ try{state.appts.push(a);for(const p of linked)p.apptId=a.id;if(depositAmount>0)state.payments.push({id:uid(),apptId:a.id,amount:depositAmount,type:'Acompte',method:'Acompte',date:isoNow(),note:'Acompte saisi avec le RDV'});addActivity('appt','Nouveau rendez-vous',a.service+' · '+euro(a.price));await save();closeM();return true}finally{cvNightAppointmentSaving=false}
+}
 async function saveApptStatus(id){let a=apptBy(id);a.status=editStatus.value;addActivity('appt','Statut RDV modifié',`${a.service} → ${a.status}`);await save();closeM()}
 async function addStock(){
  const roll=['Films vitres teintées','Covering / PPF'].includes(cat.value),parse=v=>String(v??'').trim()===''?0:Number(String(v).trim().replace(',','.')),q=parse(sq.value),min=parse(smin.value),cost=parse(scost.value),width=roll?(String(sw.value??'').trim()===''?1.52:parse(sw.value)):null,name=String(sn.value||'').trim(),supplier=String(ssup.value||'').trim(),sku=String(ssku.value||'').trim();
@@ -577,7 +596,7 @@ else return baseModalV14(t,arg);sheet.innerHTML=h;bindIds(sheet);mb.classList.re
 function toLocalInput(v){if(!v)return'';let d=new Date(v),p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`}
 async function saveClientEdit(id){let c=clientBy(id);c.name=ecn.value.trim();c.phone=ecph.value;c.email=ecem.value;c.address=ecaddr.value;c.vehicle=ecveh.value;c.plate=ecplate.value;c.km=+eckm.value||0;c.notes=ecnotes.value;await save();closeM()}
 async function deleteClient(id){let c=clientBy(id);if(!c||!confirm(`Supprimer ${c.name} ? Les RDV existants seront conservés sans fiche client.`))return;state.clients=state.clients.filter(x=>x.id!==id);state.appts.forEach(a=>{if(a.clientId===id)a.clientId=''});state.quotes.forEach(q=>{if(q.clientId===id)q.clientId=''});await save();closeM();renderClients()}
-async function saveApptEdit(id){let a=apptBy(id);a.service=easrv.value;a.vehicle=eaveh.value;a.price=+eaprice.value||0;a.duration=+eadur.value||0;a.date=new Date(eadt.value).toISOString();a.status=eastatus.value;a.employeeId=document.getElementById('eaemployee')?.value||'';a.notes=eanotes.value;a.clientNote=document.getElementById('eaclientnote')?.value?.trim().slice(0,1000)||'';await save();closeM()}
+async function saveApptEdit(id){const a=apptBy(id);if(!a)return false;const when=new Date(eadt.value),price=Number(eaprice.value||0),duration=Number(eadur.value),status=eastatus.value;const valid=Number.isFinite(when.getTime())&&Number.isFinite(price)&&price>=0&&Number.isFinite(duration)&&duration>0;if(!valid&&status!=='Annulé'){alert('Vérifie la date, la durée et le prix avant d’enregistrer.');return false}a.service=easrv.value;a.vehicle=eaveh.value;if(valid){a.price=price;a.duration=duration;a.date=when.toISOString()}a.status=status;a.employeeId=document.getElementById('eaemployee')?.value||'';a.notes=eanotes.value;a.clientNote=document.getElementById('eaclientnote')?.value?.trim().slice(0,1000)||'';await save();closeM();return true}
 async function deleteAppt(id){let a=apptBy(id);if(!a||!confirm('Supprimer définitivement ce rendez-vous ?'))return;if(a.siteSubmissionId){ensureSyncMeta(state).syncMeta.tombstones.appts['site-rdv-'+a.siteSubmissionId]=isoNow()}state.appts=state.appts.filter(x=>x.id!==id);state.payments=state.payments.filter(p=>p.apptId!==id);await save();closeM()}
 async function saveStockEdit(id){
  const x=state.stock.find(s=>s.id===id);if(!x)return;
@@ -655,7 +674,7 @@ boot=async function(){await baseBootV14();await syncBoot();startSiteLeadPolling(
 const CV_PORTAL_URL='https://vqzplasmuvajenirpbrj.supabase.co/functions/v1/cv-client-portal';
 const CV_VAPID_PUBLIC='BMoTedtNLLBWqByEkrZx7vxLCfSuAxfVn6t8p1lDjL0GJEqxU1FgxsEuy9hKubPnikM6BLcFWX5pjGt7x220LVw';
 const CV_PUBLIC_SITE='https://customvalley.fr';
-let v15PublicTimer=null,v15PublicBusy=false,v15PortalBusy=false,v15LastLeadIds=new Set(),v15PendingQuoteForAppt=null;
+let v15PublicTimer=null,v15PublicBusy=false,v15PortalBusy=false,v15LastLeadIds=new Set();
 
 function v15ServiceKey(name){return String(name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
 function v15DefaultDuration(name){let n=String(name||'').toLowerCase();if(n.includes('volant'))return 3;if(n.includes('ciel étoilé')||n.includes('ciel etoile'))return 8;if(n.includes('vitres'))return 4;if(n.includes('covering complet'))return 8;if(n.includes('covering')||n.includes('décrom')||n.includes('decrom'))return 4;if(n.includes('carplay'))return 3;return 2}
@@ -739,12 +758,21 @@ save=async function(noRender=false){ensureV15State();await v15BaseSave(noRender)
 const v15BaseSaveApptStatus=saveApptStatus;
 saveApptStatus=async function(id){let a=apptBy(id),old=a?.status;await v15BaseSaveApptStatus(id);a=apptBy(id);let reviewAdded=v15AddReviewReminder(a,old);if(a?.portalToken)await v15PublishJob(id,true);else if(reviewAdded)await save(true)};
 const v15BaseSaveApptEdit=saveApptEdit;
-saveApptEdit=async function(id){let a=apptBy(id),old=a?.status;await v15BaseSaveApptEdit(id);a=apptBy(id);let reviewAdded=v15AddReviewReminder(a,old);if(a?.portalToken)await v15PublishJob(id,true);else if(reviewAdded)await save(true)};
+saveApptEdit=async function(id){let a=apptBy(id),old=a?.status;const ok=await v15BaseSaveApptEdit(id);if(ok===false)return false;a=apptBy(id);let reviewAdded=v15AddReviewReminder(a,old);if(a?.portalToken)await v15PublishJob(id,true);else if(reviewAdded)await save(true);return true};
 
-const v15BaseQuoteToAppt=quoteToAppt;
-quoteToAppt=function(id){v15PendingQuoteForAppt=id;v15BaseQuoteToAppt(id);setTimeout(()=>{let q=state.quotes.find(x=>x.id===id);if(q&&window.deposit)deposit.value=0},40)};
-const v15BaseAddAppt=addAppt;
-addAppt=async function(){let before=new Set((state.appts||[]).map(a=>a.id)),qid=v15PendingQuoteForAppt;await v15BaseAddAppt();if(qid){let a=[...(state.appts||[])].reverse().find(x=>!before.has(x.id)),q=state.quotes.find(x=>x.id===qid),p=state.payments.find(x=>x.quoteId===qid&&!x.apptId);if(a&&q){a.quoteId=q.id;a.notes=[a.notes,`Depuis ${q.number}`].filter(Boolean).join(' · ');if(p)p.apptId=a.id;v15PendingQuoteForAppt=null;await save(true)}}};
+quoteToAppt=function(id){
+ const q=(state.quotes||[]).find(x=>String(x.id)===String(id));if(!q)return alert('Devis introuvable.');
+ const existing=(state.appts||[]).find(a=>String(a.quoteId||'')===String(id)&&a.status!=='Annulé');
+ if(existing){if(confirm('Ce devis est déjà lié à un rendez-vous. Ouvrir le dossier existant ?')){closeM();modal('apptEdit',existing.id)}return}
+ closeM();modal('appt',q.clientId||'');
+ const date=document.getElementById('dt'),service=document.getElementById('srv'),vehicle=document.getElementById('veh2'),price=document.getElementById('price'),duration=document.getElementById('dur'),deposit=document.getElementById('deposit'),notes=document.getElementById('anotes');
+ if(!date||!service||!vehicle||!price||!duration||!deposit||!notes)return;
+ date.dataset.cvQuoteId=String(q.id);
+ const exact=[...service.options].some(o=>o.value===q.service);service.value=exact?q.service:'Autre';
+ vehicle.value=q.vehicle||'';price.value=Number.isFinite(Number(q.total))&&Number(q.total)>=0?String(q.total):'';duration.value=Number.isFinite(Number(q.laborHours))&&Number(q.laborHours)>0?String(q.laborHours):'2';deposit.value='0';notes.value='Depuis '+String(q.number||'Devis')+' — '+String(q.service||'Prestation');
+ const existingPayments=(state.payments||[]).filter(p=>String(p.quoteId||'')===String(q.id)&&!p.apptId);
+ const hint=document.createElement('p');hint.className='notice';hint.textContent='Rendez-vous préparé depuis '+String(q.number||'le devis')+(existingPayments.length?' · '+existingPayments.length+' règlement(s) existant(s) seront rattachés lors de l’enregistrement. Ne les ressaisis pas.':'. Le lien ne sera créé qu’à l’enregistrement.');sheet.querySelector('.field')?.before(hint);
+};
 
 const v15BaseSiteLeadToAppt=siteLeadToAppt;
 siteLeadToAppt=function(id){v15BaseSiteLeadToAppt(id);setTimeout(()=>{let l=getSiteLead(id);if(!l||!window.dt||!l.preferred_date)return;let d=new Date(l.preferred_date);if(!Number.isNaN(d.getTime()))dt.value=v15LocalISO(d);else if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(l.preferred_date))dt.value=l.preferred_date.slice(0,16)},60)};
