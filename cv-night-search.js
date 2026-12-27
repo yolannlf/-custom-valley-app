@@ -24,16 +24,17 @@ function cvNightSearchRows(snapshot, query) {
 }
 function installCvNightSearch(){
  const style=document.createElement('style');style.textContent=`
- #cvNightSearch {margin:12px 0 16px;padding:14px;border:1px solid rgba(147,93,222,.32);border-radius:18px;background:var(--card,#181621)}
+ #cvNightSearch {margin:12px 0 16px;padding:14px;border:1px solid rgba(147,93,222,.32);border-radius:18px;background:var(--cv-card,#fff);color:var(--cv-ink,#191323)}
  #cvNightSearch .cvns-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-weight:750}
  #cvNightSearch .cvns-input{display:flex;gap:8px;align-items:center}
- #cvNightSearch input{width:100%;min-width:0;font:inherit;padding:12px;border-radius:12px}
+ #cvNightSearch input{width:100%;min-width:0;font:inherit;padding:12px;border-radius:12px;border:1px solid #8e7c9e;background:#faf8fc;color:var(--cv-ink,#191323)}
  #cvNightSearch .cvns-result{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 8px;border:0;border-bottom:1px solid rgba(145,145,145,.17);background:transparent;color:inherit;min-height:48px}
  #cvNightSearch .cvns-result:last-child{border-bottom:0}
  #cvNightSearch .cvns-text{flex:1;min-width:0;overflow-wrap:anywhere}
- #cvNightSearch .cvns-text small{display:block;color:var(--muted,#aaa5b7);font-size:12px;margin-top:3px;line-height:1.35}
- #cvNightSearch .cvns-tag{flex:none;color:#bba0ef;background:rgba(147,93,222,.12);padding:4px 7px;border-radius:9px;font-size:10px;font-weight:700}
- #cvNightSearch .cvns-empty{margin:8px 0 0;font-size:12px;color:var(--muted,#aaa5b7)}
+ #cvNightSearch .cvns-text small{display:block;color:var(--cv-muted,#62596f);font-size:12px;margin-top:3px;line-height:1.35}
+ #cvNightSearch .cvns-tag{flex:none;color:var(--cv-accent,#56249b);background:var(--cv-soft,#f0e9fa);padding:4px 7px;border-radius:9px;font-size:10px;font-weight:700}
+ #cvNightSearch .cvns-empty{margin:8px 0 0;font-size:12px;color:var(--cv-muted,#62596f)}
+  #cvNightSearch input::placeholder{color:var(--cv-muted,#62596f);opacity:1}
  #cvNightSearch button:focus-visible,#cvNightSearch input:focus-visible{outline:2px solid #a87bfc;outline-offset:2px}
  `;document.head.appendChild(style);
  let query='';
