@@ -1,3 +1,80 @@
+/* Propositions d'horaires : règles publiques actuelles, jamais une réservation. */
+let cv19PublicBookingConfig=null, cv19PublicBookingFetchedAt=0, cv19ReplyRequest=0;
+function cv19ParisDay(v){
+ const d=new Date(v);if(!Number.isFinite(d.getTime()))return '';
+ const parts=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d);
+ return ['year','month','day'].map(k=>parts.find(x=>x.type===k)?.value||'').join('-');
+}
+function cv19ParisEpoch(day,minutes){
+ const naive=Date.parse(day+'T00:00:00Z')+minutes*60000;if(!Number.isFinite(naive))return NaN;
+ const formatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+ let guess=naive;
+ for(let i=0;i<3;i++){const seen=Date.parse(formatter.format(new Date(guess)).replace(' ','T')+'Z');if(!Number.isFinite(seen))return NaN;guess+=naive-seen}
+ return guess;
+}
+function cv19SlotLabel(date){
+ const d=new Date(date);if(!Number.isFinite(d.getTime()))return '';
+ return d.toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',weekday:'long',day:'numeric',month:'long'})+' à '+new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d).replace(':','h');
+}
+function cv19LiveDuration(config,service,message){
+ const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ const target=norm(service),context=norm([message?.subject,message?.snippet].filter(Boolean).join(' '));
+ if(!target)return 0;
+ if(target==='passage a la valise')return 30;
+ if(target==='lustrage des phares')return 60;
+ if(target==='lustrage polissage')return 120;
+ // The booking page exposes fixed hours for suitable work. Quote-only or ambiguous work should be discussed first.
+ if(!target.includes('vitres'))return 0;
+ const catalog=(Array.isArray(config?.catalog)?config.catalog:[]).filter(x=>x?.quoteOnly===false&&Number(x.duration)>0&&norm(x.name).includes('vitres'));
+ const exact=catalog.find(x=>norm(x.name)===target);
+ if(exact)return Math.max(30,Math.round(Number(exact.duration)*60));
+ const scope=target+' '+context;
+ let matches=[];
+ if(/\b(?:complet|completes|integral|integrale|pack)\b/.test(scope))matches=catalog.filter(x=>/\b(?:pack|complet)\b/.test(norm(x.name)));
+ else if(/\b(?:arriere|arrières|3 4)\b/.test(scope))matches=catalog.filter(x=>norm(x.name).includes('arriere')&&!norm(x.name).includes('pack'));
+ else if(/\bavant\b/.test(scope))matches=catalog.filter(x=>norm(x.name).includes('avant')&&!norm(x.name).includes('pack'));
+ if(!matches.length)return 0;
+ return Math.max(30,...matches.map(x=>Math.round(Number(x.duration)*60)));
+}
+function cv19LiveEmailSlots(config,snapshot,service,message=null,count=3,now=Date.now()){
+ const b=config?.booking,need=cv19LiveDuration(config,service,message);
+ if(!b?.enabled||!need||!Array.isArray(b.days)||!Array.isArray(b.blocked)||!Array.isArray(b.closedDates)||!Number.isFinite(Number(b.minLeadHours))||!Number.isFinite(Number(b.horizonDays)))return [];
+ const days=new Set(b.days.map(Number)),closed=new Set(b.closedDates),horizon=Math.max(0,Math.min(120,Number(b.horizonDays))),lead=now+Math.max(0,Number(b.minLeadHours))*3600000;
+ const blocked=b.blocked.map(x=>[Date.parse(x.start),Date.parse(x.end)]);
+ if(blocked.some(([a,z])=>!Number.isFinite(a)||!Number.isFinite(z)||z<=a))return [];
+ // Add any locally recorded jobs even if a recent synchronization has not yet reached the public calendar.
+ for(const a of snapshot?.appts||[]){if(a?.status==='Annulé')continue;const start=Date.parse(a?.date),duration=Number(a?.duration);if(Number.isFinite(start)&&Number.isFinite(duration)&&duration>0)blocked.push([start,start+duration*3600000])}
+ const first=Date.parse(cv19ParisDay(now)+'T12:00:00Z'),out=[];
+ if(!Number.isFinite(first))return [];
+ for(let offset=0;offset<=horizon&&out.length<count;offset++){
+  const noon=new Date(first+offset*86400000),key=noon.toISOString().slice(0,10);
+  if(!days.has(noon.getUTCDay())||closed.has(key))continue;
+  const dayStart=cv19ParisEpoch(key,0),dayEnd=cv19ParisEpoch(key,1440),occupied=new Set(blocked.filter(([a])=>a>=dayStart&&a<dayEnd).map(([a])=>a));
+  if(occupied.size>=2)continue;
+  for(const minutes of [570,870]){if(minutes+need>1110)continue;const start=cv19ParisEpoch(key,minutes),end=start+need*60000;
+   if(start<lead||blocked.some(([a,z])=>start<z&&end>a))continue;
+   out.push(new Date(start));if(out.length>=count)break;
+  }
+ }
+ return out;
+}
+async function cv19RefreshPublicBooking(){
+ cv19PublicBookingConfig=null;cv19PublicBookingFetchedAt=0;
+ if(typeof navigator!=='undefined'&&!navigator.onLine)return null;
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),6000);
+ try{const response=await fetch(CV_SITE_LEADS_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'public_config'}),signal:ctrl.signal});if(!response.ok)return null;const cfg=await response.json();if(cfg?.ok&&cfg.booking){cv19PublicBookingConfig={booking:cfg.booking,catalog:Array.isArray(cfg.catalog)?cfg.catalog:[]};cv19PublicBookingFetchedAt=Date.now();return cv19PublicBookingConfig}}catch{}finally{clearTimeout(timer)}
+ return null;
+}
+function cv19FreshPublicBooking(now=Date.now()){return cv19PublicBookingConfig&&cv19PublicBookingFetchedAt&&now-cv19PublicBookingFetchedAt<2*60000?cv19PublicBookingConfig:null}
+
+function cv19SafeAppointmentReply(m,context,intent='prise_rdv'){
+ const first=String(m?.fromName||context?.contactName||'').trim().split(/\s+/)[0],hello=first&&first.includes('@')===false&&first.toLowerCase()!=='contact'?'Bonjour '+first+',':'Bonjour,';
+ if(intent==='confirmation')return hello+'\n\nMerci pour votre retour. Je vérifie le créneau indiqué et je vous confirme la réservation.\n\nCustom Valley';
+ const service=String(context?.knownService||'').trim(),vehicle=String(context?.knownVehicle||'').trim(),slots=Array.isArray(context?.slots)?context.slots:[];
+ const ask=!service?'Pouvez-vous me préciser la prestation souhaitée et le modèle du véhicule ?':!vehicle?'Pouvez-vous me confirmer le modèle du véhicule ainsi que le créneau qui vous conviendrait ?':'Quel créneau vous conviendrait ?';
+ const middle=slots.length?'Voici les créneaux actuellement disponibles, sous réserve de confirmation :\n'+slots.map(x=>'• '+x).join('\n'):'Je vais vérifier le planning pour vous proposer un créneau adapté.';
+ return hello+'\n\nMerci pour votre demande'+(service?' concernant '+service.toLowerCase():'')+'. '+middle+'\n\n'+ask+'\n\nCustom Valley';
+}
 /* Regroupements par identifiants vérifiés, jamais par ressemblance de nom. */
 function cv19MailDeduplicate(messages){
  const map=new Map();
@@ -163,7 +240,7 @@ saveApptEdit=async function(id){
  return priorApptEdit(id);
 };
  function cv19ParisIso(s){const target=Date.parse(s+':00Z');if(!Number.isFinite(target))return null;let n=target;const f=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});for(let i=0;i<3;i++){const seen=Date.parse(f.format(new Date(n)).replace(' ','T')+'Z');if(!Number.isFinite(seen))return null;n+=target-seen;}return new Date(n).toISOString();}
-const previousLoadCancelled=loadSiteLeads;loadSiteLeads=async function(silent=true){await previousLoadCancelled(silent);if(memberMode||siteLeadsError)return;let changed=false;for(const a of state.appts||[]){const l=leadFor(a);if(l?.payload?._booking_status==='cancelled'&&a.status!=='Annulé'){a.status='Annulé';changed=true}else if(l?.payload?._booking_status==='confirmed'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(l.preferred_date||'')){const date=cv19ParisIso(l.preferred_date);if(date&&date!==new Date(a.date).toISOString()){a.date=date;a._updatedAt=isoNow();changed=true;cv19TrackingCache.delete(trackingLead(a));}}}if(changed){await save(true);render()}};
+const previousLoadCancelled=loadSiteLeads;loadSiteLeads=async function(silent=true){await previousLoadCancelled(silent);if(memberMode||siteLeadsError)return;let changed=false;for(const a of state.appts||[]){const l=leadFor(a);if(l?.payload?._booking_status==='cancelled'&&a.status!=='Annulé'){a.status='Annulé';changed=true}else if(l?.payload?._booking_status==='confirmed'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(l.preferred_date||'')){const date=cv19ParisIso(l.preferred_date);if(date&&(!Number.isFinite(Date.parse(a.date))||date!==new Date(a.date).toISOString())){a.date=date;a._updatedAt=isoNow();changed=true;cv19TrackingCache.delete(trackingLead(a));}}}if(changed){await save(true);render()}};
 
 
  const arrivalBusy=new Set();
