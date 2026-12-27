@@ -132,5 +132,46 @@ const previousLoadCancelled=loadSiteLeads;loadSiteLeads=async function(silent=tr
  const draft='Destinataire : '+recipient+'\nObjet : Votre véhicule est prêt à être récupéré — Custom Valley\n\nBonjour, la prestation sur votre véhicule est terminée'+(vehicle?' ('+vehicle+')':'')+'. Vous pouvez venir le récupérer à l’atelier, 14 rue Olivier de Serres, 49070 Beaucouzé. Pour organiser votre récupération : 07 81 47 96 93.\n\nMerci de votre confiance. Custom Valley.';if(!confirm(draft+'\n\nEnvoyer cette notification et marquer le véhicule terminé ?'))return;
  busy=true;draw();try{const id=trackingLead(a),r=await v15PortalApi('owner_vehicle_ready',{appt_id:a.id,lead_id:id||null,email:recipient,vehicle,service:a.service,tracking_link:!id&&a.portalToken?v15JobLink(a):''});if(!r?.ok)throw Error('Envoi non confirmé');current=r.state||'pending';a.readyMailState=current;if(['pending','sending','sent'].includes(current)){a.status='Terminé';a.readyMailRequestedAt=a.readyMailRequestedAt||isoNow();addActivity('appt','Véhicule prêt à récupérer',a.vehicle||a.service||'');await save(true);if(id)try{await syncBooking(a)}catch(e){}render();}draw()}catch(e){alert('Notification non enregistrée : '+(e?.message||e))}finally{busy=false;draw();check()}};draw();check();
  }
- const oldRender=render;render=function(){oldRender();const version=document.querySelector('#app .top .tiny');if(version&&!memberMode)version.textContent='V19 · Espace propriétaire'};
+
+ // Owner-only booking inbox; the existing appointment remains the source of truth.
+ let cv19NewRdvFilter='unseen';
+ const cv19RdvActive=st=>!['Annulé','Terminé','Livré','Véhicule arrivé','En cours'].includes(st);
+ function cv19NewRdvRows(){
+  const rows=[],seenKeys=new Set(),now=Date.now(),recent=now-30*86400000;
+  for(const a of state.appts||[]){
+   const l=leadFor(a),site=!!(l||isWebsiteBooking(a)),key=l?.id||a.siteLeadId||a.siteSubmissionId||a.id;
+   if(seenKeys.has(key)||a.status==='Annulé'||l?.payload?._booking_status==='cancelled'||l?.status==='archive')continue;
+   seenKeys.add(key);const created=l?.created_at||a.createdAt||'',date=a.date||l?.preferred_date||'',active=cv19RdvActive(a.status);
+   if(!active&&(!created||Date.parse(created)<recent))continue;
+   if(!active&&a.status==='Livré'&&Date.parse(date)<recent)continue;
+   if(active&&Date.parse(date)<now-86400000&&(!created||Date.parse(created)<recent))continue;
+   rows.push({a,l,key,created,date,site,active,unseen:active&&!a.newRdvSeenAt,name:clientBy(a.clientId)?.name||l?.name||'Sans client',vehicle:a.vehicle||l?.vehicle||'',service:a.service||l?.service||'',status:a.status,price:+a.price||readPrice(l)||0});
+  }
+  for(const l of leads())if(l.payload?._booking_status==='confirmed'&&l.status!=='archive'&&!apptFor(l)&&!seenKeys.has(l.id)&&!seenKeys.has(l.submission_id)&&Date.parse(l.preferred_date)>=now-86400000){
+   rows.push({a:null,l,key:l.id,created:l.created_at,date:l.preferred_date,site:true,active:true,unseen:true,name:l.name||'Contact du site',vehicle:l.vehicle||'',service:l.service||'',status:'Confirmé',price:readPrice(l)||0});seenKeys.add(l.id);
+  }
+  return rows.sort((a,b)=>(Date.parse(b.created)||0)-(Date.parse(a.created)||0)||String(a.date).localeCompare(String(b.date)));
+ }
+ async function cv19OpenNewRdv(row){
+  let a=row.a;if(!a&&row.l){await loadSiteLeads(false);a=apptFor(row.l);}
+  if(a){if(!a.newRdvSeenAt){a.newRdvSeenAt=isoNow();await save(true);}renderNewRdv();modal('apptEdit',a.id);}
+  else if(row.l)leadView(row.l);
+ }
+ function renderNewRdv(){
+  if(memberMode||!state)return;const nav=document.querySelector('#app .nav'),planningPage=document.getElementById('planning');if(!nav||!planningPage)return;
+  let page=document.getElementById('newrdv');if(!page){page=document.createElement('div');page.id='newrdv';page.className='page';planningPage.after(page);}
+  let button=nav.querySelector('[data-p="newrdv"]');if(!button){button=document.createElement('button');button.type='button';button.dataset.p='newrdv';button.dataset.cvNav='newrdv';button.style.position='relative';button.innerHTML=cv18NavIcon('planning')+'<span>Nouv. RDV</span><span id="cv19NewRdvBadge" style="position:absolute;top:1px;right:2px;min-width:16px;border-radius:20px;padding:2px 4px;background:#a655e8;color:white;font-size:10px;font-weight:800" hidden></span>';nav.querySelector('[data-p="planning"]')?.after(button);button.onclick=()=>goPage('newrdv');}
+  const rows=cv19NewRdvRows(),count=rows.filter(x=>x.unseen).length,badge=button.querySelector('#cv19NewRdvBadge');if(badge){badge.hidden=!count;badge.textContent=count>99?'99+':String(count)}button.setAttribute('aria-label','Nouveaux rendez-vous'+(count?' : '+count+' non consultés':''));
+  if(!page.classList.contains('on'))return;title.textContent='Nouveaux RDV';
+  const filtered=cv19NewRdvFilter==='unseen'?rows.filter(x=>x.unseen):rows;
+  page.innerHTML='<div class="row"><div><h2 style="margin:8px 0 2px">Nouveaux rendez-vous</h2><p class="sub">Triés par date de réservation, pas par date du rendez-vous.</p></div><button type="button" class="ghost" id="cv19NewRdvRefresh">Actualiser</button></div><div class="v17-contact-tabs"><button type="button" id="cv19NewRdvUnread" class="'+(cv19NewRdvFilter==='unseen'?'on':'')+'">Non consultés <span class="v17-count">'+count+'</span></button><button type="button" id="cv19NewRdvAll" class="'+(cv19NewRdvFilter==='all'?'on':'')+'">Tous les récents</button></div>'+(count?'<div class="row" style="margin:10px 0"><div class="sub">Ouvre une fiche pour la marquer comme consultée.</div><button class="ghost" type="button" id="cv19NewRdvReadAll">Tout marquer lu</button></div>':'')+'<div class="list" id="cv19NewRdvList">'+(actionRows(filtered,'newrdv',r=>'<span><b>'+esc(r.name)+'</b><small>'+esc([r.vehicle,r.service].filter(has).join(' · '))+'</small><small>Reçu : '+safeDate(r.created)+' · '+(r.site?'Site internet':'Application')+'</small><small>RDV : '+safeDate(r.date)+'</small></span><span class="cv19-end">'+(r.unseen?'<span class="status purple">Nouveau</span>':'<span class="pill">Consulté</span>')+(r.price>0?'<b>'+euro(r.price)+'</b>':'')+'<small>'+esc(r.status)+'</small></span>')||empty(cv19NewRdvFilter==='unseen'?'Aucun nouveau rendez-vous à consulter':'Aucun rendez-vous récent'))+'</div>';
+  if(siteLeadsError)page.querySelector('#cv19NewRdvList').insertAdjacentHTML('beforebegin','<p class="notice">Synchronisation du site à vérifier.</p>');
+  bindRows(page,'newrdv',filtered,cv19OpenNewRdv);
+  document.getElementById('cv19NewRdvUnread').onclick=()=>{cv19NewRdvFilter='unseen';renderNewRdv()};
+  document.getElementById('cv19NewRdvAll').onclick=()=>{cv19NewRdvFilter='all';renderNewRdv()};
+  document.getElementById('cv19NewRdvRefresh').onclick=async()=>{await loadSiteLeads(false);renderNewRdv()};
+  const all=document.getElementById('cv19NewRdvReadAll');if(all)all.onclick=async()=>{for(const r of rows.filter(x=>x.unseen&&x.a))r.a.newRdvSeenAt=isoNow();await save(true);renderNewRdv()};
+ }
+ const cv19OldNewRdvLoad=loadSiteLeads;loadSiteLeads=async function(silent=true){await cv19OldNewRdvLoad(silent);renderNewRdv()};
+ const oldRender=render;render=function(){oldRender();const version=document.querySelector('#app .top .tiny');if(version&&!memberMode)version.textContent='V19 · Espace propriétaire';renderNewRdv()};
 }
