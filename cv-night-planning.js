@@ -22,6 +22,31 @@ function cvNightPlanningAudit(snapshot,now=Date.now(),days=30){
  const busy=[...daysMap].filter(([,arr])=>arr.length>2).map(([day,arr])=>({day,rows:arr}));
  return {conflicts,busy,invalid,total:rows.length};
 }
+/* Warn before saving an overlapping manual appointment; no data is altered. */
+function cvNightAppointmentPreflight(snapshot,proposal,excludeId=''){
+ const active=a=>a&&!['Annulé','Terminé','Livré'].includes(a.status);
+ if(!active(proposal))return{overlaps:[],sameDay:[],duplicate:[],message:''};
+ const start=Date.parse(proposal.date),duration=Number(proposal.duration);
+ if(!Number.isFinite(start)||!Number.isFinite(duration)||duration<=0)return{overlaps:[],sameDay:[],duplicate:[],message:''};
+ const day=v=>{const d=new Date(v);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(d):''};
+ const end=start+duration*3600000,employee=String(proposal.employeeId||''),target=day(start),sameDay=[],overlaps=[],duplicate=[],seen=new Set(),norm=v=>String(v||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const keys=a=>['id:'+String(a.id||''),...(a.siteLeadId?['lead:'+a.siteLeadId]:[]),...(a.siteSubmissionId?['submission:'+a.siteSubmissionId]:[]),...(String(a.id||'').startsWith('site-rdv-')?['submission:'+String(a.id).slice(9)]:[])];
+ const excluded=(snapshot?.appts||[]).find(a=>String(a.id)===String(excludeId));if(excluded)keys(excluded).forEach(k=>seen.add(k));
+ for(const a of snapshot?.appts||[]){
+  if(!a?.id||!active(a)||String(a.id)===String(excludeId))continue;const aliases=keys(a);if(aliases.some(k=>seen.has(k))){aliases.forEach(k=>seen.add(k));continue}aliases.forEach(k=>seen.add(k));
+  const other=Date.parse(a.date),hours=Number(a.duration);if(!Number.isFinite(other))continue;
+  if(day(other)===target)sameDay.push(a);
+  const sameClient=proposal.clientId&&String(a.clientId||'')===String(proposal.clientId),sameService=norm(a.service)===norm(proposal.service),sameVehicle=norm(a.vehicle)===norm(proposal.vehicle);
+  if(sameClient&&sameService&&sameVehicle&&other===start)duplicate.push(a);
+  if(employee&&a.employeeId&&String(a.employeeId)!==employee)continue;
+  if(other<end&&other+(Number.isFinite(hours)&&hours>0?hours:2)*3600000>start)overlaps.push(a);
+ }
+ const message=[duplicate.length?'Un rendez-vous identique semble déjà enregistré.':'',overlaps.length?overlaps.length+' chevauchement(s) possible(s) pour cette ressource.':'',sameDay.length>=2?'Cette journée contient déjà '+sameDay.length+' rendez-vous actifs.':''].filter(Boolean).join('\n');
+ return{overlaps,sameDay,duplicate,message};
+}
+function cvNightConfirmAppointment(snapshot,proposal,excludeId=''){
+ const result=cvNightAppointmentPreflight(snapshot,proposal,excludeId);return !result.message||confirm(result.message+'\n\nEnregistrer quand même ce rendez-vous manuel ?');
+}
 function installCvNightPlanning(){
  const css=document.createElement('style');css.textContent=`
  #cvNightPlanningAudit{border:1px solid var(--cv-line,#e2dce9);background:var(--cv-card,#fff);color:var(--cv-ink,#191323);padding:11px 12px;border-radius:13px;margin:10px 0}
