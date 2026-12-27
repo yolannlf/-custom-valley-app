@@ -222,6 +222,11 @@ saveApptEdit=async function(id){
  const a=apptBy(id),nextStatus=document.getElementById('eastatus')?.value;
  if(!a)return false;
  if(nextStatus!=='Annulé'){const date=document.getElementById('eadt')?.value,price=Number(document.getElementById('eaprice')?.value||0),duration=Number(document.getElementById('eadur')?.value);if(!date||!Number.isFinite(Date.parse(date))||!Number.isFinite(price)||price<0||!Number.isFinite(duration)||duration<=0){alert('Vérifie la date, la durée et le prix avant d’enregistrer.');return false}}
+ if(!memberMode&&!isWebsiteBooking(a)&&!trackingLead(a)&&nextStatus!=='Annulé'&&typeof cvNightConfirmAppointment==='function'){
+  const proposal={...a,date:new Date(document.getElementById('eadt').value).toISOString(),duration:Number(document.getElementById('eadur').value),status:nextStatus,service:document.getElementById('easrv')?.value||a.service,vehicle:document.getElementById('eaveh')?.value||a.vehicle,employeeId:document.getElementById('eaemployee')?.value||''};
+  const moved=Date.parse(proposal.date)!==Date.parse(a.date)||proposal.duration!==Number(a.duration)||proposal.employeeId!==String(a.employeeId||'')||['Annulé','Terminé','Livré'].includes(a.status)&&!['Annulé','Terminé','Livré'].includes(nextStatus);
+  if(moved&&!cvNightConfirmAppointment(state,proposal,a.id))return false;
+ }
  if(!memberMode&&isWebsiteBooking(a)&&nextStatus==='Annulé'){
   try{await cancelOnline(a)}catch(e){alert('Annulation non confirmée : '+(e?.message||e));return}
  }else if(!memberMode&&trackingLead(a)){
