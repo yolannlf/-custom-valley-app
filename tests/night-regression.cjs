@@ -43,3 +43,27 @@ async function testAppointmentConversion(){
 }
 testAppointmentConversion().then(()=>console.log('PASS : conversion devis, lien de règlement et saisies invalides.')).catch(error=>{console.error(error);process.exitCode=1;});
 console.log('PASS : syntaxe HTML/JS, liens scripts, recherche, CRM, atelier, planning, devis, raccourcis.');
+
+const quoteInput=get('cvNightQuoteInput'),qdup=get('cvNightQuoteNumberDuplicates');
+const qvals={service:'Film',parts:'10',material:'20',hours:'2',rate:'50',days:'30',deposit:'20',total:'100',complexity:'1'};
+assert.equal(quoteInput(qvals).ok,true);for(const [key,value] of [['parts','-1'],['material','Infinity'],['hours','-1'],['rate','0'],['days','1.5'],['days','-1'],['deposit','101'],['total','0'],['total','Infinity'],['complexity','-1']])assert.equal(quoteInput({...qvals,[key]:value}).ok,false,key);
+assert.equal(quoteInput({...qvals,total:''},{total:70}).total,70);assert.equal(quoteInput({...qvals,service:''}).ok,false);
+assert.equal(qdup([{id:'q1',number:' dev-x '},{id:'q2',number:'DEV-X'},{id:'q1',number:'dev-y'}]).size,1);const qr=quoteRows({quotes:[{id:'one',number:'DUP',total:100},{id:'two',number:'dup',total:200}]});assert.equal(qr.duplicateNumbers,1);assert.ok(qr.rows.every(q=>q.duplicateNumber));assert.equal(qr.total,300);
+const preflight=get('cvNightAppointmentPreflight'),proposal={id:'new',clientId:'c1',service:'Vitres teintées',vehicle:'BMW 330d',date:'2026-12-28T09:30:00+01:00',duration:2,status:'Confirmé'};
+let ap=preflight(snapshot,proposal);assert.equal(ap.overlaps.length,1);assert.equal(ap.duplicate.length,1);assert.equal(preflight(snapshot,proposal,'a1').overlaps.length,0);
+assert.equal(preflight({appts:[{...snapshot.appts[0],employeeId:'other'}]},{...proposal,employeeId:'me'}).overlaps.length,0);
+assert.equal(preflight(snapshot,{...proposal,date:'2026-12-28T11:30:00+01:00'}).overlaps.length,0);
+assert.equal(preflight(snapshot,{...proposal,status:'Annulé'}).message,'');
+assert.equal(preflight({appts:[snapshot.appts[0],{...snapshot.appts[0],id:'second',date:'2026-12-28T14:30:00+01:00'}]},{...proposal,date:'2026-12-28T18:00:00+01:00'}).sameDay.length,2);
+const frozenCode=html.slice(html.indexOf('function quoteDisplayLines('),html.indexOf('function quoteDocumentHTML('));const frozen=new Function("function packagePrice(){return 999} function euro(v){return v} "+frozenCode+";return quoteDisplayLines")();
+const oldLine={label:'Film',amount:100,unitPrice:100,qty:1};
+assert.equal(frozen({total:120,service:'Film',lineItems:[oldLine],lineItemsFrozen:true})[0].amount,100);
+assert.equal(frozen({total:120,service:'Film',lineItems:[oldLine],lineItemsFrozen:true})[1].amount,20);
+assert.equal(frozen({total:120,service:'Film',lineItems:[oldLine]})[0].amount,999);
+async function testQuoteCreation(){
+ const start=html.indexOf('let cvNightQuoteSaving=false;'),end=html.indexOf('async function saveQuoteStatus',start);assert.ok(start>=0&&end>start);
+ const setup="let state={settings:{quoteValidity:30,laborRate:50},quotes:[]};let fields={qclient:{value:''},qname:{value:'Test'},qaddress:{value:'Test'},qphone:{value:''},qemail:{value:''},qveh:{value:'Test'},qbody:{value:'Berline'},qdetails:{value:''},qparts:{value:'10'},qmat:{value:'20'},qlabor:{value:'2'},qrate:{value:'50'},qcomplex:{value:'1'},qdays:{value:'30'},qdeposit:{value:'20'},qtotal:{value:'100'},qsrv:{value:'Film'},qnotes:{value:''},qstatus:{value:'Brouillon'}};let {qclient,qname,qaddress,qphone,qemail,qveh,qbody,qdetails,qnotes,qstatus}=fields;const document={getElementById:k=>fields[k]||null};let saves=0,warnings=[],closed=0,activeMore='';function alert(v){warnings.push(v)}function smartQuoteEstimate(){return {total:100,hours:2,rate:50,lineItems:[{label:'Test',amount:100,unitPrice:100}],reason:'Test',checks:[]}}function clientBy(){return null}function uid(){return 'q'+saves}function quoteNumber(){return 'D'+saves}function isoNow(){return new Date().toISOString()}function euro(v){return String(v)}function addActivity(){}async function save(){saves++;await Promise.resolve()}function closeM(){closed++}function renderMore(){}";
+ const f=new Function('cvNightQuoteInput',setup+html.slice(start,end)+";return async function(){fields.qtotal.value='-5';await addQuote();if(saves)throw Error('negative total');fields.qtotal.value='100';fields.qdeposit.value='110';await addQuote();if(saves)throw Error('over deposit');fields.qdeposit.value='25';await Promise.all([addQuote(),addQuote()]);if(saves!==1||state.quotes.length!==1||state.quotes[0].lineItemsFrozen!==true||state.quotes[0].depositAmount!==25||state.quotes[0].total!==100)throw Error('duplicate or invalid data');return saves;}")(quoteInput);
+ assert.equal(await f(),1);
+}
+testQuoteCreation().then(()=>console.log('PASS : devis, doublons, validation et lignes figées ; contrôle avant RDV.')).catch(error=>{console.error(error);process.exitCode=1;});
