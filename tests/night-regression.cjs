@@ -1,0 +1,31 @@
+/* Régressions fonctionnelles : aucune donnée réelle, aucun appel réseau. */
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const root=path.resolve(__dirname,'..');
+const read=f=>fs.readFileSync(path.join(root,f),'utf8');
+const sandbox=vm.createContext({console,Intl,Date});
+const files=['cv-night-search.js','cv-night-workshop.js','cv-night-nav.js','cv-night-planning.js','cv-night-quotes.js','crm-v19.js'];
+for(const f of files)new vm.Script(read(f),{filename:f}).runInContext(sandbox);
+new vm.Script(read('cv-intake.js'),{filename:'cv-intake.js'});
+const html=read('index.html');
+for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))if(!/\bsrc\s*=|json/i.test(m[1]))new vm.Script(m[2],{filename:'index.html:inline'});
+for(const m of html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)){if(!/^(?:https?:|\/\/)/i.test(m[1]))assert.ok(fs.existsSync(path.join(root,m[1].split('?')[0])),m[1]);}
+const get=name=>sandbox[name];const at=Date.parse('2026-12-27T23:00:00+01:00');
+const customer={id:'c1',name:'Élodie <Test>',phone:'+33 6 12 34 56 78',email:'exemple@example.invalid',vehicle:'BMW 330d',plate:'AB-123-CD'};
+const quote={id:'q1',clientId:'c1',number:'DEV-001',clientName:'Élodie <Test>',status:'Envoyé',date:'2026-12-20T08:00:00+01:00',validUntil:'2026-12-31T08:00:00+01:00',total:100,depositAmount:25};
+const snapshot={clients:[customer],appts:[{id:'a1',clientId:'c1',vehicle:'BMW 330d',service:'Vitres teintées',status:'Confirmé',date:'2026-12-28T09:30:00+01:00',duration:2}],prospects:[{id:'p1',name:'Prospect test',stage:'Nouveau',service:'Covering'}],quotes:[quote],stock:[{qty:1,min:2}]};
+const search=get('cvNightSearchRows');
+assert.equal(search(snapshot,'elodie').length,3);assert.equal(search(snapshot,'AB123CD').length,2);assert.equal(search(snapshot,'DEV001').length,1);assert.equal(search(snapshot,'inconnu').length,0);assert.equal(search(snapshot,'é').length,0);assert.equal(search(snapshot,'elodie').find(x=>x.kind==='Client').label,customer.name);
+const contact=get('cv19ContactMatches');
+for(const q of ['elodie test','0612345678','AB123CD','bmw 330d','exemple@example.invalid'])assert.ok(contact([customer],q),q);
+assert.ok(!contact([customer],'c1'));const filter=get('cv19ClientFilterMatch');assert.ok(filter([customer],snapshot.appts,'next',at));assert.ok(!filter([customer],snapshot.appts,'history',at));assert.ok(filter([{name:'Sans coordonnées'}],[],'incomplete',at));
+const workshop=get('cvNightWorkshop');const w=workshop({...snapshot,appts:[...snapshot.appts,{id:'work',status:'En cours',date:'2026-12-27T14:30:00+01:00'},{id:'ready',status:'Terminé',date:'2026-12-27T14:30:00+01:00'},{id:'cancel',status:'Annulé',date:'2026-12-27T14:30:00+01:00'},{id:'delivered',status:'Livré',date:'2026-12-27T14:30:00+01:00'}]},at);assert.equal(w.working.length,1);assert.equal(w.ready.length,1);assert.equal(w.check.length,0);assert.equal(w.expected.length,0);
+const checks=get('cvNightPlanningAudit');const conflicts=checks({appts:[{id:'a',status:'Confirmé',date:'2026-12-28T09:30:00+01:00',duration:2},{id:'b',status:'Confirmé',date:'2026-12-28T10:30:00+01:00',duration:1},{id:'c',status:'Confirmé',date:'2026-12-28T14:30:00+01:00',duration:2},{id:'cancel',status:'Annulé',date:'2026-12-28T10:30:00+01:00',duration:1},{id:'d',status:'Confirmé',date:'2026-12-29T09:30:00+01:00',duration:2,employeeId:'1'},{id:'e',status:'Confirmé',date:'2026-12-29T10:30:00+01:00',duration:2,employeeId:'2'},{id:'invalid',status:'Confirmé',date:'invalid'}]},at);
+assert.equal(conflicts.conflicts.length,1);assert.equal(conflicts.busy.length,1);assert.equal(conflicts.invalid.length,1);
+assert.equal(checks({appts:[{id:'site-rdv-X',status:'Confirmé',date:'2026-12-28T09:30:00+01:00',duration:2},{id:'x2',siteSubmissionId:'X',status:'Confirmé',date:'2026-12-28T09:30:00+01:00',duration:2}]},at).total,1);
+const quoteRows=get('cvNightQuoteRows');const q=quoteRows({...snapshot,quotes:[quote,{id:'q2',status:'Envoyé',date:'2026-12-15T08:00:00+01:00',validUntil:'2026-12-24T08:00:00+01:00',total:200},{id:'q3',status:'Accepté',date:'2026-12-15T08:00:00+01:00',validUntil:'2026-12-24T08:00:00+01:00',total:300}]},'all','',at);
+assert.equal(q.counts.follow,1);assert.equal(q.counts.soon,1);assert.equal(q.counts.expired,1);assert.equal(q.total,600);assert.equal(q.rows.find(x=>x.id==='q3').expired,false);
+const quick=get('cvNightQuickCounts')(snapshot,[{status:'nouveau',payload:{}},{status:'archive'},{status:'nouveau',payload:{_booking_status:'confirmed'}},{status:'nouveau',payload:{_booking_status:'cancelled'}}]);assert.equal(quick.quotes,1);assert.equal(quick.stock,1);assert.equal(quick.leads,1);
+console.log('PASS : syntaxe HTML/JS, liens scripts, recherche, CRM, atelier, planning, devis, raccourcis.');
