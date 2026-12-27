@@ -216,11 +216,13 @@ function installCv19(){
  const isWebsiteBooking=a=>!!(a&&(a.siteLeadId||a.siteSubmissionId||String(a.id).startsWith('site-rdv-')));
  const cancelledLeadId=a=>leadFor(a)?.id||a.siteLeadId||'';
  async function cancelOnline(a){if(!syncCfg?.token||!navigator.onLine)throw Error('Connecte l’application à Internet et à la synchronisation Patron avant d’annuler.');let id=cancelledLeadId(a);if(!id){await loadSiteLeads(false);id=cancelledLeadId(a)}if(!id)throw Error('Impossible de retrouver la réservation en ligne. Actualise les demandes du site avant de réessayer.');const res=await v15PortalApi('owner_booking_revoke',{lead_id:id,appt_id:a.id});if(!res?.ok)throw Error('Annulation non confirmée');cv19TrackingCache.delete(id);const l=leadFor(a);if(l){l.status='archive';l.payload={...l.payload,_booking_status:'cancelled'}}return id}
- const deleteTracked=deleteAppt;deleteAppt=async function(id){const a=apptBy(id);if(!a||memberMode||!isWebsiteBooking(a)&&!a.portalToken&&!a.readyMailState)return deleteTracked(id);if(!confirm('Supprimer ce rendez-vous et annuler ses rappels et son lien de suivi ? Les encaissements sont conservés.'))return;try{if(isWebsiteBooking(a))await cancelOnline(a);else{if(!syncCfg?.token||!navigator.onLine)throw Error('Connecte l’application à Internet et à la synchronisation Patron avant d’annuler.');await v15PortalApi('owner_job_revoke',{appt_id:id})}}catch(e){alert('Rendez-vous conservé : '+(e?.message||e));return}if(a.siteSubmissionId)ensureSyncMeta(state).syncMeta.tombstones.appts['site-rdv-'+a.siteSubmissionId]=isoNow();state.appts=state.appts.filter(x=>x.id!==id);await save();closeM()};
- const priorApptEdit=saveApptEdit;
+ const deleteTracked=deleteAppt;deleteAppt=async function(id){const a=apptBy(id);if(memberMode&&typeof cvNightEmployeeBookingBlock==='function'){const reason=cvNightEmployeeBookingBlock(a,'delete');if(reason)return alert(reason)}if(!a||memberMode||!isWebsiteBooking(a)&&!a.portalToken&&!a.readyMailState)return deleteTracked(id);if(!confirm('Supprimer ce rendez-vous et annuler ses rappels et son lien de suivi ? Les encaissements sont conservés.'))return;try{if(isWebsiteBooking(a))await cancelOnline(a);else{if(!syncCfg?.token||!navigator.onLine)throw Error('Connecte l’application à Internet et à la synchronisation Patron avant d’annuler.');await v15PortalApi('owner_job_revoke',{appt_id:id})}}catch(e){alert('Rendez-vous conservé : '+(e?.message||e));return}if(a.siteSubmissionId)ensureSyncMeta(state).syncMeta.tombstones.appts['site-rdv-'+a.siteSubmissionId]=isoNow();state.appts=state.appts.filter(x=>x.id!==id);await save();closeM()};
+ const priorApptEdit=saveApptEdit;let cv19ApptEditBusy=false;
 saveApptEdit=async function(id){
+ if(cv19ApptEditBusy)return false;cv19ApptEditBusy=true;try{
  const a=apptBy(id),nextStatus=document.getElementById('eastatus')?.value;
  if(!a)return false;
+ if(memberMode&&typeof cvNightEmployeeBookingBlock==='function'){const reason=cvNightEmployeeBookingBlock(a,'upsert',{status:nextStatus,date:document.getElementById('eadt')?.value||undefined,duration:document.getElementById('eadur')?.value,service:document.getElementById('easrv')?.value});if(reason){alert(reason);return false}}
  if(nextStatus!=='Annulé'){const date=document.getElementById('eadt')?.value,price=Number(document.getElementById('eaprice')?.value||0),duration=Number(document.getElementById('eadur')?.value);if(!date||!Number.isFinite(Date.parse(date))||!Number.isFinite(price)||price<0||!Number.isFinite(duration)||duration<=0){alert('Vérifie la date, la durée et le prix avant d’enregistrer.');return false}}
  if(!memberMode&&!isWebsiteBooking(a)&&!trackingLead(a)&&nextStatus!=='Annulé'&&typeof cvNightConfirmAppointment==='function'){
   const proposal={...a,date:new Date(document.getElementById('eadt').value).toISOString(),duration:Number(document.getElementById('eadur').value),status:nextStatus,service:document.getElementById('easrv')?.value||a.service,vehicle:document.getElementById('eaveh')?.value||a.vehicle,employeeId:document.getElementById('eaemployee')?.value||''};
@@ -244,7 +246,8 @@ saveApptEdit=async function(id){
    }
   }catch(e){alert('Rendez-vous conservé : '+(e?.message||e));return}
  }
- return priorApptEdit(id);
+ return await priorApptEdit(id);
+ }finally{cv19ApptEditBusy=false}
 };
  function cv19ParisIso(s){const target=Date.parse(s+':00Z');if(!Number.isFinite(target))return null;let n=target;const f=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});for(let i=0;i<3;i++){const seen=Date.parse(f.format(new Date(n)).replace(' ','T')+'Z');if(!Number.isFinite(seen))return null;n+=target-seen;}return new Date(n).toISOString();}
 const previousLoadCancelled=loadSiteLeads;loadSiteLeads=async function(silent=true){await previousLoadCancelled(silent);if(memberMode||siteLeadsError)return;let changed=false;for(const a of state.appts||[]){const l=leadFor(a);if(l?.payload?._booking_status==='cancelled'&&a.status!=='Annulé'){a.status='Annulé';changed=true}else if(l?.payload?._booking_status==='confirmed'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(l.preferred_date||'')){const date=cv19ParisIso(l.preferred_date);if(date&&(!Number.isFinite(Date.parse(a.date))||date!==new Date(a.date).toISOString())){a.date=date;a._updatedAt=isoNow();changed=true;cv19TrackingCache.delete(trackingLead(a));}}}if(changed){await save(true);render()}};
@@ -264,8 +267,8 @@ const previousLoadCancelled=loadSiteLeads;loadSiteLeads=async function(silent=tr
   }catch(e){if(!quiet)alert('Véhicule arrivé enregistré. Mail de suivi en attente : '+(e?.message||e));}finally{arrivalBusy.delete(a.id)}
  }
  async function requestArrival(id,old){const a=apptBy(id);if(!a||memberMode||old==='Véhicule arrivé'||a.status!=='Véhicule arrivé')return;if(!a.arrivalMailRequestedAt){a.arrivalMailRequestedAt=isoNow();await save(true)}await sendArrival(a);}
- const oldArrivalEdit=saveApptEdit;saveApptEdit=async function(id){const old=apptBy(id)?.status;await oldArrivalEdit(id);await requestArrival(id,old)};
- const oldArrivalStatus=saveApptStatus;saveApptStatus=async function(id){const old=apptBy(id)?.status;await oldArrivalStatus(id);await requestArrival(id,old)};
+ const oldArrivalEdit=saveApptEdit;saveApptEdit=async function(id){const old=apptBy(id)?.status;const ok=await oldArrivalEdit(id);if(ok===false)return false;await requestArrival(id,old);return ok};
+ const oldArrivalStatus=saveApptStatus;saveApptStatus=async function(id){const old=apptBy(id)?.status;const ok=await oldArrivalStatus(id);if(ok===false)return false;await requestArrival(id,old);return ok};
  const oldArrivalSync=v15SyncPublishedJobs;v15SyncPublishedJobs=async function(){await oldArrivalSync();if(memberMode||!syncCfg?.token||!navigator.onLine)return;for(const a of (state.appts||[]).filter(a=>a.arrivalMailRequestedAt&&!a.arrivalMailState&&['Véhicule arrivé','En cours'].includes(a.status)).slice(0,10)){await sendArrival(a,true)}};
  function arrivalControls(a,box){
   const r=document.createElement('div');r.className='cv19-contactcard';r.style.marginTop='12px';
