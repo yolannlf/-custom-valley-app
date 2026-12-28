@@ -575,3 +575,15 @@ async function testPublicSyncCoalescing(){
  assert.equal(await run(),true);console.log('PASS : disponibilité inchangée dédupliquée 15 s, publication explicite conservée, dernier changement et reprise après erreur hors données réelles.');
 }
 testPublicSyncCoalescing().catch(e=>{console.error(e);process.exitCode=1});
+
+const planDisplay=get('cvNightPlanningDisplay');
+const baseDisplay={id:'site-rdv-X',siteLeadId:'L',siteSubmissionId:'X',status:'Confirmé',clientId:'client',vehicle:'Test',service:'Film',date:'2027-01-03T09:30:00+01:00',duration:4,price:150};
+const aliasDisplay={...baseDisplay,id:'alias',updatedAt:'2026-12-28T07:00:00Z'};
+const otherDisplay={...baseDisplay,id:'other',siteLeadId:undefined,siteSubmissionId:undefined};
+const dplan=planDisplay({appts:[baseDisplay,aliasDisplay,otherDisplay]});assert.equal(dplan.rows.length,2);assert.equal(dplan.conflicts.length,0);
+const preferred=planDisplay({appts:[baseDisplay,aliasDisplay],settings:{cvIntakes:{'site-rdv-X':{signed:[{}]}}}});assert.equal(preferred.rows.length,1);assert.equal(preferred.rows[0].id,'site-rdv-X');
+const protectedDisplay=planDisplay({appts:[baseDisplay,aliasDisplay],settings:{cvIntakes:{'site-rdv-X':{signed:[{}]}}},stockMovements:[{apptId:'alias'}]});assert.equal(protectedDisplay.rows.length,2);assert.equal(protectedDisplay.conflicts.length,1);
+for(const patch of [{date:'2027-01-04T09:30:00+01:00'},{status:'Annulé'},{notes:'Note différente'},{employeeId:'other'},{price:200},{vehicle:'Autre'},{duration:1}]){const data=planDisplay({appts:[baseDisplay,{...aliasDisplay,...patch}]});assert.equal(data.rows.length,2);assert.equal(data.conflicts.length,1)}
+const idConflict=planDisplay({appts:[baseDisplay,{...baseDisplay,status:'Annulé'}]});assert.equal(idConflict.rows.length,1);assert.equal(idConflict.conflicts.length,1);
+assert.ok(html.includes('planningDisplay=cvNightPlanningDisplay(state)')&&html.includes('prefix=planCalendar(display.rows)')&&html.includes('display.conflicts.length'));
+console.log('PASS : même rendez-vous compté une seule fois dans le planning et l’accueil ; fiches contradictoires signalées, pièces distinctes conservées.');

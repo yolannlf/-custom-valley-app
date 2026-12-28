@@ -1,3 +1,21 @@
+/* Une réservation en plusieurs fiches ne doit pas gonfler le planning.
+   Les fiches avec des différences ou des pièces distinctes restent accessibles. */
+function cvNightPlanningDisplay(snapshot){
+ const input=Array.isArray(snapshot?.appts)?snapshot.appts:[],groups=cv19MergeBookingRows(input.filter(a=>a?.id).map(a=>({a,active:a.status!=='Annulé',unseen:false}))),rows=[],conflicts=[];
+ const linked=new Set();for(const key of ['payments','stockMovements','tasks','photos'])for(const x of Array.isArray(snapshot?.[key])?snapshot[key]:[])if(x?.apptId)linked.add(String(x.apptId));
+ for(const [id,v] of Object.entries(snapshot?.settings?.cvIntakes||{}))if(v?.draft||v?.signed?.length)linked.add(String(id));
+ const signature=a=>JSON.stringify([Number.isFinite(Date.parse(a.date))?Date.parse(a.date):String(a.date||''),String(a.status||'Confirmé'),String(a.clientId||''),String(a.vehicle||''),String(a.service||''),String(a.employeeId||''),String(a.price??''),String(a.duration??''),String(a.quoteId||''),String(a.notes||''),String(a.clientNote||''),String(a.clientName||''),String(a.clientEmail||''),String(a.clientPhone||''),!!a.portalRevokedAt,!!a.portalRevocationPendingAt]);
+ for(const g of groups){
+  const members=g.members||[g.a],unique=new Map();for(const a of members)if(!unique.has(String(a.id)))unique.set(String(a.id),a);
+  if(members.length===1){rows.push(g.a);continue}
+  const artifact=[...unique.values()].filter(a=>linked.has(String(a.id))||a.portalToken||a.portalPendingToken||a.portalPublishedAt||a.portalRevokedAt||a.portalRevocationPendingAt||a.arrivalMailState||a.readyMailState||a.cvOwnerOnlyCancellation||a.photos?.length||a.handoverQuality);
+  const mismatch=members.some(a=>signature(a)!==signature(members[0]))||artifact.length>1;
+  if(mismatch){rows.push(...unique.values());conflicts.push({ids:[...unique.keys()],a:g.a});continue}
+  rows.push(artifact[0]||[...unique.values()].find(a=>String(a.id).startsWith('site-rdv-'))||unique.get(String(g.a.id))||g.a);
+ }
+ return{rows,conflicts}
+}
+
 
 /* Existing workshop tasks: one record, optional priority, no duplicate dashboard. */
 function cvNightTaskPriority(t){return t?.priority==='urgent'?'urgent':'normal'}
