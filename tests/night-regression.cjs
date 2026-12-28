@@ -230,3 +230,19 @@ const rAliasSnap={...rSnap,appts:[{...rAppt,id:'site-rdv-X',siteSubmissionId:'X'
 assert.equal(reconcile({...rSnap,settings:{notifications:false}},remAt,rId).reminders.length,1);
 assert.equal(reconcile({...rSnap,appts:[],prospects:[{...rPros,followup:'2027-02-31'}]},remAt,rId).reminders.length,1);
 console.log('PASS : rappels internes recalés, annulations, échéances prospect, dates invalides et doublons.');
+
+
+const taskInput=get('cvNightTaskInput'),taskRows=get('cvNightTaskRows'),taskDuplicate=get('cvNightTaskDuplicate'),taskRevision=get('cvNightTaskRevision');
+const taskSnapshot={employees:[{id:'e',name:'Test'}],tasks:[{id:'a',title:'Nettoyage',employeeId:'e',due:'2026-12-27',done:false},{id:'b',title:'Contrôle',due:'2026-12-28',priority:'urgent',done:false},{id:'c',title:'Fini',done:true},{id:'d',title:'Sans date',done:false},{id:'e',title:'Date invalide',due:'2027-02-31',done:false}]};
+assert.ok(taskInput(taskSnapshot,{title:'Test',employeeId:'e',due:'2027-01-03',priority:'urgent'}).ok);assert.ok(!taskInput(taskSnapshot,{title:'',due:'2027-01-03'}).ok);assert.ok(!taskInput(taskSnapshot,{title:'Test',employeeId:'missing'}).ok);assert.ok(!taskInput(taskSnapshot,{title:'Test',due:'2027-02-31'}).ok);
+const tRows=taskRows(taskSnapshot,'open','2026-12-28');assert.equal(tRows.rows.length,4);assert.equal(tRows.rows[0].id,'a');assert.equal(tRows.counts.late,1);assert.equal(tRows.counts.urgent,1);assert.equal(taskRows(taskSnapshot,'done','2026-12-28').rows[0].id,'c');assert.equal(taskRows(taskSnapshot,'today','2026-12-28').rows[0].id,'b');assert.equal(taskDuplicate(taskSnapshot.tasks,{title:'  NÉTTOYAGE ',employeeId:'e',due:'2026-12-27'}).id,'a');assert.equal(taskDuplicate(taskSnapshot.tasks,{title:'Nettoyage',employeeId:'e',due:'2026-12-27'},'a'),null);assert.notEqual(taskRevision(taskSnapshot.tasks[0]),taskRevision({...taskSnapshot.tasks[0],done:true}));
+console.log('PASS : tâches atelier, filtres, priorité, échéances et détection de doublons.');
+
+
+async function testTaskSave(){
+ const start=html.indexOf('let cvNightTaskSaving=false'),end=html.indexOf('// ===== MODIFICATION / SUPPRESSION DES DONNÉES =====',start);
+ const mock="let state={employees:[{id:'e',name:'Test'}],tasks:[]},memberMode=false,activeMore='',saves=0,counter=0,confirmResult=false;const taskTitle={value:'Test',dataset:{}},taskEmp={value:'e'},taskDue={value:'2027-02-31'},taskPriority={value:'urgent'},document={getElementById:()=>taskTitle};function alert(){}function confirm(){return confirmResult}function isoNow(){return '2026-12-28T01:28:00Z'}function uid(){return 'id-'+(++counter)}function addActivity(){}function closeM(){}function renderEmployeeMore(){}async function save(){saves++;await Promise.resolve()}";
+ const run=new Function('cvNightTaskInput','cvNightTaskDuplicate','cvNightTaskRevision',mock+html.slice(start,end)+";return async function(){await addTask();if(saves)throw Error('invalid date saved');taskDue.value='2027-01-03';await Promise.all([addTask(),addTask()]);if(saves!==1||state.tasks.length!==1)throw Error('double click');await addTask();if(saves!==1)throw Error('duplicate not confirmed');const t=state.tasks[0];taskTitle.dataset={cvTaskId:t.id,cvTaskRevision:cvNightTaskRevision(t)};t.done=true;taskTitle.value='modifié';await addTask();if(saves!==1)throw Error('concurrent edit');taskTitle.dataset.cvTaskRevision=cvNightTaskRevision(t);await addTask();if(saves!==2||t.title!=='modifié'||!t.done||state.tasks.length!==1)throw Error('edit failed');await Promise.all([toggleTask(t.id),toggleTask(t.id)]);if(saves!==3||t.done)throw Error('reopen failed');return true}")(taskInput,taskDuplicate,taskRevision);
+ assert.equal(await run(),true);console.log('PASS : création et modification des tâches, anti-double clic et édition concurrente.');
+}
+testTaskSave().catch(e=>{console.error(e);process.exitCode=1});
