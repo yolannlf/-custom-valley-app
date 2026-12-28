@@ -17,7 +17,7 @@ function installCvNightNav(){
  #home .cvnq-kpi{cursor:pointer}
  #home .cvnq-kpi:hover{border-color:rgba(147,93,222,.6)}
  @media(min-width:680px){#cvNightShortcuts .cvnq-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
- @media(max-width:375px){#app .nav button{font-size:9px!important;letter-spacing:-.03em}#app .nav button span:not(#cv19NewRdvBadge){white-space:nowrap}#app .nav button svg{width:16px;height:16px}}
+ @media(max-width:375px){#app .nav button{font-size:11px;letter-spacing:normal}#app .nav button span:not(#cv19NewRdvBadge){white-space:normal;overflow-wrap:anywhere;text-align:center}#app .nav button svg{width:16px;height:16px}}
  `;document.head.appendChild(style);
  const make=(tag,cls,t)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(t!==undefined)e.textContent=t;return e};
  function show(){
