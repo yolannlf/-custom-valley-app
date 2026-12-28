@@ -81,3 +81,33 @@ function cvNightPublicBookingConfig(settings,appointments,now=Date.now()){
  }
  return{enabled:settings.bookingEnabled!==false,timezone:'Europe/Paris',days:[...new Set(days.map(Number))].sort((a,b)=>a-b),start:'09:30',end:'18:30',slotMinutes:300,minLeadHours:lead,horizonDays:horizon,closedDates:[...new Set(closed)].sort(),blocked}
 }
+
+/* Employee receipts are part of the encrypted owner snapshot; never acknowledge a queue before durable persistence. */
+function cvNightEmployeeId(v){return typeof v==='number'?Number.isSafeInteger(v)&&v>=0:typeof v==='string'&&v.length>0&&v.length<=250&&!/[\s"'<>\\&`]/.test(v)&&!['__proto__','constructor','prototype'].includes(v)}
+function cvNightEmployeeVersion(v){return typeof v==='number'&&Number.isSafeInteger(v)&&v>=0}
+function cvNightEmployeeChannel(r,id){
+ if(r?.ok!==true||String(r.employee_id)!==String(id)||!cvNightEmployeeVersion(r.changes_version))throw Error('Réponse de synchronisation employé incohérente.');
+ const c=r.changes_ciphertext,i=r.changes_iv;
+ if((c!=null&&c!==''&&typeof c!=='string')||(i!=null&&i!==''&&typeof i!=='string')||Boolean(c)!==Boolean(i))throw Error('File employé incomplète : aucune opération effacée.');
+ return Boolean(c)
+}
+function cvNightEmployeePack(pack,id){
+ if(!pack||pack.v!==1||String(pack.employeeId)!==String(id)||!Array.isArray(pack.events)||pack.events.length>1000||pack.events.some(e=>!cvNightEmployeeId(e?.id)))throw Error('Opérations employé invalides : file conservée.');
+ return pack.events
+}
+function cvNightEmployeeMeta(local,remote){
+ const ordered=[local||{},remote||{}].sort((a,b)=>(Date.parse(a.updatedAt)||0)-(Date.parse(b.updatedAt)||0)||JSON.stringify(a.syncMeta?.employeeEventIds||[]).localeCompare(JSON.stringify(b.syncMeta?.employeeEventIds||[])));
+ const ids=new Map(),receipts=new Map();
+ for(const snap of ordered){
+  const meta=snap.syncMeta||{};
+  for(const id of Array.isArray(meta.employeeEventIds)?meta.employeeEventIds:[])if(cvNightEmployeeId(id))ids.set(String(id),id);
+  for(const [employee,rows] of Object.entries(meta.memberResults||{})){
+   if(!cvNightEmployeeId(employee)||!Array.isArray(rows))continue;
+   if(!receipts.has(employee))receipts.set(employee,new Map());
+   const m=receipts.get(employee);
+   for(const r of rows){if(!cvNightEmployeeId(r?.id)||typeof r.ok!=='boolean')continue;const key=String(r.id),prior=m.get(key);ids.set(key,r.id);m.set(key,prior&&prior.ok!==r.ok?{id:r.id,ok:false,message:'Résultat contradictoire : vérifie la fiche propriétaire.'}:{id:r.id,ok:r.ok,message:String(r.message||'').slice(0,500)})}
+  }
+ }
+ return{employeeEventIds:[...ids.values()].slice(-5000),memberResults:Object.fromEntries([...receipts].map(([e,r])=>[e,[...r.values()].slice(-1000)]))}
+}
+function cvNightEmployeeAccessReady(e){return !!(e?.accessToken&&e?.accessKey&&!e.accessRevoked&&!e.accessPendingToken&&!e.accessPendingKey)}
