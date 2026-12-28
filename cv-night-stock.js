@@ -1,18 +1,97 @@
+
+/* Stock transitions use integer slices (1e-8), not binary floating additions.
+   Event application is a single quantity + journal operation, also used by the owner. */
+const CV_STOCK_SCALE=100000000;
+function cvNightStockUnits(value,input=false){
+ if(value===null||value===undefined||typeof value==='boolean'||typeof value==='object')return null;
+ const raw=String(value).trim();if(!raw)return null;
+ if(typeof value==='string'&&!(input?/^(?:\d+(?:[.,]\d{0,8})?|[.,]\d{1,8})$/:/^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/).test(raw))return null;
+ const n=Number(raw.replace(',','.')),scaled=Math.round(n*CV_STOCK_SCALE);
+ return Number.isFinite(n)&&n>=0&&Number.isSafeInteger(scaled)?scaled:null;
+}
+function cvNightStockInputValue(value){const n=cvNightStockUnits(value);return n===null?'':(n/CV_STOCK_SCALE).toFixed(8).replace(/\.?0+$/,'')}
+function cvNightStockFormat(value){const n=cvNightStockUnits(value);return n===null?'À vérifier':new Intl.NumberFormat('fr-FR',{maximumFractionDigits:8}).format(n/CV_STOCK_SCALE)}
+function cvNightStockMovePlan(item,type,raw){
+ if(!item||!['Entrée','Sortie'].includes(type))return {ok:false,reason:'Article ou mouvement introuvable.'};
+ const current=cvNightStockUnits(item.qty),quantity=cvNightStockUnits(raw,true);
+ if(current===null)return{ok:false,reason:'Quantité actuelle invalide : corrige d’abord l’inventaire.'};
+ if(quantity===null||quantity<=0)return{ok:false,reason:'Saisis une quantité strictement positive (8 décimales au maximum).'};
+ const next=current+(type==='Entrée'?quantity:-quantity);
+ if(next<0)return{ok:false,reason:'Stock insuffisant pour cette sortie.'};
+ if(!Number.isSafeInteger(next))return{ok:false,reason:'Quantité résultante trop élevée.'};
+ return{ok:true,current:current/CV_STOCK_SCALE,qty:quantity/CV_STOCK_SCALE,next:next/CV_STOCK_SCALE,type,unit:String(item.unit||'')};
+}
+function cvNightStockHistoryState(snapshot,m){
+ if(!m)return'unknown';
+ if(m.cvReversalOf)return'reversal';
+ if(m.cvReversedBy||(snapshot?.stockMovements||[]).some(x=>x.cvReversalOf===m.id))return'reversed';
+ return'active'
+}
+function cvNightStockReversalRevision(m){
+ return JSON.stringify([m?.id,m?.stockId,m?.type,m?.qty,m?.unit,m?.reason,m?.date,m?.cvReversalOf||'',m?.cvReversedBy||'']);
+}
+function cvNightStockReversalPlan(snapshot,id){
+ const m=(snapshot?.stockMovements||[]).find(x=>x.id===id);
+ if(!m)return{ok:false,reason:'Mouvement introuvable.'};
+ if(cvNightStockHistoryState(snapshot,m)!=='active')return{ok:false,reason:'Ce mouvement a déjà été compensé ou est lui-même un contre-mouvement.'};
+ if(!['Entrée','Sortie'].includes(m.type))return{ok:false,reason:'Type historique non reconnu : vérifie le stock.'};
+ const item=(snapshot?.stock||[]).find(x=>x.id===m.stockId);
+ if(!item)return{ok:false,reason:'Article supprimé ou introuvable : aucune correction effectuée.'};
+ if(!m.unit||String(item.unit||'')!==String(m.unit))return{ok:false,reason:'L’unité du mouvement et celle de l’article diffèrent.'};
+ const plan=cvNightStockMovePlan(item,m.type==='Entrée'?'Sortie':'Entrée',m.qty);
+ return plan.ok?{...plan,item,m,revision:cvNightStockReversalRevision(m)}:plan;
+}
+function cvNightStockRecordMove(snapshot,id,type,qty,moveId,when,actor=null,expectedQty,expectedUnit){
+ const item=(snapshot?.stock||[]).find(x=>x.id===id),plan=cvNightStockMovePlan(item,type,qty);
+ if(!plan.ok)return plan;
+ if(expectedQty!==undefined&&cvNightStockUnits(expectedQty)!==cvNightStockUnits(item.qty)||expectedUnit!==undefined&&String(expectedUnit)!==plan.unit)return{ok:false,reason:'Le stock a changé depuis la saisie. Actualise puis vérifie la quantité.'};
+ if(typeof moveId!=='string'||!moveId||moveId.length>240||(snapshot.stockMovements||[]).some(x=>x.id===moveId))return{ok:false,reason:'Ce mouvement est déjà enregistré.'};
+ item.qty=plan.next;item._updatedAt=when;
+ snapshot.stockMovements??=[];
+ snapshot.stockMovements.unshift({id:moveId,stockId:item.id,name:item.name,type,qty:plan.qty,unit:item.unit,reason:actor?(type==='Sortie'?'Utilisé par ':'Ajouté par ')+String(actor.name||'Membre'):(type==='Sortie'?'Utilisation atelier':'Réapprovisionnement'),date:when,_updatedAt:when,...(actor?.id?{employeeId:actor.id}:{})});
+ return{...plan,item}
+}
+function cvNightStockRecordReversal(snapshot,id,moveId,when,actor=null,expectedQty,expectedRevision){
+ const plan=cvNightStockReversalPlan(snapshot,id);if(!plan.ok)return plan;
+ if(expectedQty!==undefined&&cvNightStockUnits(expectedQty)!==cvNightStockUnits(plan.current)||expectedRevision!==undefined&&expectedRevision!==plan.revision)return{ok:false,reason:'Le mouvement ou le stock a changé depuis son ouverture.'};
+ if(typeof moveId!=='string'||!moveId||moveId.length>240||snapshot.stockMovements.some(x=>x.id===moveId))return{ok:false,reason:'Contre-mouvement déjà enregistré.'};
+ plan.item.qty=plan.next;plan.item._updatedAt=when;
+ plan.m.cvReversedBy=moveId;plan.m._updatedAt=when;
+ snapshot.stockMovements.unshift({id:moveId,stockId:plan.item.id,name:plan.item.name,type:plan.type,qty:plan.qty,unit:plan.unit,reason:'Contre-mouvement du mouvement initial',date:when,_updatedAt:when,cvReversalOf:plan.m.id,...(actor?.id?{employeeId:actor.id}:{})});
+ return plan
+}
+function cvNightStockReversalId(id){
+ try{const value='cv-stock-reversal-'+encodeURIComponent(String(id));return value.length<=240?value:''}catch{return''}
+}
+function cvNightStockEventApply(snapshot,ev,actor,when){
+ if(!ev||!actor?.id)return{ok:false,reason:'Auteur ou événement invalide.'};
+ if(ev.type==='stock_use')return cvNightStockRecordMove(snapshot,ev.targetId,'Sortie',ev.value,'cv-stock-event-'+ev.id,when,actor);
+ if(ev.type==='stock_move'){
+  const v=ev.value;if(!v||typeof v!=='object'||cvNightStockUnits(v.expectedQty)===null||typeof v.unit!=='string')return{ok:false,reason:'Mouvement incomplet.'};
+  return cvNightStockRecordMove(snapshot,ev.targetId,v.type,v.qty,'cv-stock-event-'+ev.id,when,actor,v.expectedQty,v.unit);
+ }
+ if(ev.type==='stock_reverse'){
+  const v=ev.value;if(!v||typeof v!=='object'||cvNightStockUnits(v.expectedQty)===null||typeof v.revision!=='string')return{ok:false,reason:'Correction incomplète.'};
+  return cvNightStockRecordReversal(snapshot,ev.targetId,cvNightStockReversalId(ev.targetId),when,actor,v.expectedQty,v.revision);
+ }
+ return{ok:false,reason:'Action stock inconnue.'}
+}
+
 /* Custom Valley — inventaire propriétaire, sans changement automatique de stock. */
 function cvNightStockNumber(value,fallback=0){
  if(value===null||value===undefined||String(value).trim()==='')return fallback;
  const n=Number(String(value).trim().replace(',','.'));return Number.isFinite(n)&&n>=0?n:null;
 }
 function cvNightStockAdjustment(before,after){
- const a=cvNightStockNumber(before,null),b=cvNightStockNumber(after,null);
+ const a=cvNightStockUnits(before),b=cvNightStockUnits(after);
  if(a===null||b===null||a===b)return null;
- return {type:b>a?'Entrée':'Sortie',qty:Math.round(Math.abs(b-a)*1e8)/1e8,reason:'Correction d’inventaire'};
+ return {type:b>a?'Entrée':'Sortie',qty:Math.abs(b-a)/CV_STOCK_SCALE,reason:'Correction d’inventaire'};
 }
 function cvNightStockRows(snapshot,query='',category='all',filter='all'){
  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
  const words=norm(query).split(' ').filter(Boolean);
  const records=(Array.isArray(snapshot?.stock)?snapshot.stock:[]).filter(s=>s?.id).map(s=>{
-  const qty=cvNightStockNumber(s.qty,0),min=cvNightStockNumber(s.min,0),cost=cvNightStockNumber(s.cost,0),width=cvNightStockNumber(s.width,0),cat=String(s.cat||s.category||'Autre'),invalid=qty===null||min===null;
+  const units=cvNightStockUnits(s.qty),qty=units===null?null:units/CV_STOCK_SCALE,min=cvNightStockNumber(s.min,0),cost=cvNightStockNumber(s.cost,0),width=cvNightStockNumber(s.width,0),cat=String(s.cat||s.category||'Autre'),invalid=qty===null||min===null;
   const fields=[s.name,s.supplier,s.sku,cat,s.unit].map(norm),match=words.every(t=>fields.some(f=>f.includes(t)||f.replace(/ /g,'').includes(t)));
   return {id:s.id,name:String(s.name||'Article'),cat,qty,min,cost,width,unit:String(s.unit||'unité(s)'),supplier:String(s.supplier||''),sku:String(s.sku||''),invalid,match,low:!invalid&&qty<=min,empty:!invalid&&qty===0,needed:!invalid?Math.max(0,min-qty):null};
  });
@@ -20,6 +99,14 @@ function cvNightStockRows(snapshot,query='',category='all',filter='all'){
  const rows=records.filter(r=>r.match&&(category==='all'||category===r.cat)&&(filter==='all'||filter==='low'&&(r.low||r.invalid)||filter==='empty'&&r.empty||filter==='ok'&&!r.low&&!r.invalid)).sort((a,b)=>Number(b.invalid)-Number(a.invalid)||Number(b.empty)-Number(a.empty)||Number(b.low)-Number(a.low)||a.cat.localeCompare(b.cat,'fr')||a.name.localeCompare(b.name,'fr'));
  return {rows,categories,total:records.length,value:records.reduce((sum,r)=>sum+(!r.invalid&&r.cost!==null?r.qty*r.cost:0),0),low:records.filter(r=>r.low||r.invalid).length,empty:records.filter(r=>r.empty).length,invalid:records.filter(r=>r.invalid).length};
 }
+
+function cvNightStockLegacyHistoryCard(m){
+ const mark=cvNightStockHistoryState(state,m),stateText=mark==='reversal'?'Contre-mouvement':mark==='reversed'?'Compensé':m.type==='Entrée'||m.type==='Sortie'?m.type:'À vérifier';
+ const canReverse=mark==='active'&&(!memberMode||allowed('stockManage')&&allowed('deleteRecords')),plan=canReverse?cvNightStockReversalPlan(state,m.id):null;
+ const qty=cvNightStockUnits(m.qty);
+ return `<div class="item"><div class="row"><div style="min-width:0;overflow-wrap:anywhere"><b>${m.type==='Entrée'?'+':m.type==='Sortie'?'−':''} ${qty===null?'À vérifier':cvNightStockFormat(qty/CV_STOCK_SCALE)} ${esc(m.unit)} · ${esc(m.name)}</b><div class="sub">${esc(m.reason||'Mouvement manuel')} · ${Number.isFinite(Date.parse(m.date))?fmtDT(m.date):'Date à vérifier'}</div></div><div style="flex:0;text-align:right"><span class="status ${mark==='reversed'?'purple':m.type==='Entrée'?'ok':'warn'}">${esc(stateText)}</span>${canReverse&&plan?.ok?`<div style="margin-top:6px"><button class="mini" data-movement-id="${esc(m.id)}" onclick="undoStockMovement(this.dataset.movementId)">Compenser</button></div>`:canReverse&&plan?`<div class="tiny">${esc(plan.reason)}</div>`:''}</div></div></div>`
+}
+
 function installCvNightStock(){
  const style=document.createElement('style');style.textContent=`
  #cvNightStockFilters{margin:8px 0 12px;color:var(--cv-ink,#191323)}
@@ -48,7 +135,7 @@ function installCvNightStock(){
  `;document.head.appendChild(style);
  let filter='all',category='all',history='all',limit=20;
  const make=(tag,cls,t)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(t!==undefined)e.textContent=t;return e};
- const fmt=v=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:4}).format(v);
+ const fmt=v=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:8}).format(v);
  const money=v=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(v);
  function draw(){
   if(memberMode||!state)return;const page=document.getElementById('stock');if(!page||!page.classList.contains('on'))return;
@@ -73,10 +160,10 @@ function installCvNightStock(){
   }
   for(const [id,kind,label] of [['stockCount','all','Afficher tout le stock'],['stockAlerts','low','Afficher les alertes stock']]){const el=document.getElementById(id)?.closest('.card');if(!el||el.dataset.cvsBound)continue;el.dataset.cvsBound='1';el.classList.add('cvs-kpi');el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label',label);const click=()=>{if(!memberMode){filter=kind;category='all';draw()}};el.addEventListener('click',click);el.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();click()}})}
   let h=document.getElementById('cvNightStockHistory');if(!h){h=make('section');h.id='cvNightStockHistory';h.setAttribute('aria-label','Historique de stock');moves.before(h)}h.replaceChildren();
-  const bar=make('div','cvs-history-head'),select=make('select');select.setAttribute('aria-label','Filtrer les mouvements de stock');for(const [k,l] of [['all','Tous les mouvements'],['Entrée','Entrées'],['Sortie','Sorties'],['adjust','Corrections d’inventaire']]){const o=make('option','',l);o.value=k;select.appendChild(o)}select.value=history;select.addEventListener('change',()=>{history=select.value;limit=20;draw()});bar.appendChild(select);h.appendChild(bar);
-  const movements=[...(state.stockMovements||[])].filter(m=>history==='all'||history==='adjust'&&m.reason==='Correction d’inventaire'||m.type===history).sort((a,b)=>(Date.parse(b.date)||0)-(Date.parse(a.date)||0));h.appendChild(make('p','',Math.min(limit,movements.length)+' affiché(s) sur '+movements.length+' mouvement(s)'));
+  const bar=make('div','cvs-history-head'),select=make('select');select.setAttribute('aria-label','Filtrer les mouvements de stock');for(const [k,l] of [['all','Tous les mouvements'],['Entrée','Entrées'],['Sortie','Sorties'],['adjust','Corrections d’inventaire'],['reversal','Contre-mouvements']]){const o=make('option','',l);o.value=k;select.appendChild(o)}select.value=history;select.addEventListener('change',()=>{history=select.value;limit=20;draw()});bar.appendChild(select);h.appendChild(bar);
+  const reversalIds=new Set((state.stockMovements||[]).map(m=>m.cvReversalOf).filter(Boolean));const movements=[...(state.stockMovements||[])].filter(m=>history==='all'||history==='adjust'&&m.reason==='Correction d’inventaire'||history==='reversal'&&(m.cvReversalOf||m.cvReversedBy||reversalIds.has(m.id))||m.type===history).sort((a,b)=>(Date.parse(b.date)||0)-(Date.parse(a.date)||0));h.appendChild(make('p','',Math.min(limit,movements.length)+' affiché(s) sur '+movements.length+' mouvement(s)'));
   moves.replaceChildren();if(!movements.length)moves.appendChild(make('div','empty','Aucun mouvement'));
-  for(const m of movements.slice(0,limit)){const card=make('div','item cvs-move'),text=make('div');const amount=cvNightStockNumber(m.qty,0);text.append(make('b','',(m.type==='Entrée'?'+':'−')+(amount===null?'À vérifier':fmt(amount))+' '+String(m.unit||'')+' · '+String(m.name||'Article')),make('p','sub',[m.reason||'Mouvement',Number.isFinite(Date.parse(m.date))?new Date(m.date).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'Date à vérifier'].join(' · ')));const buttons=make('div');const undo=make('button','ghost','Annuler');undo.type='button';undo.addEventListener('click',()=>{if(!memberMode&&(state.stockMovements||[]).some(x=>x.id===m.id))undoStockMovement(m.id)});buttons.appendChild(undo);card.append(text,buttons);moves.appendChild(card)}
+  for(const m of movements.slice(0,limit)){const card=make('div','item cvs-move'),text=make('div'),mark=cvNightStockHistoryState(state,m),plan=mark==='active'?cvNightStockReversalPlan(state,m.id):null;const amount=cvNightStockUnits(m.qty);text.append(make('b','',(m.type==='Entrée'?'+':m.type==='Sortie'?'−':'')+(amount===null?'À vérifier':fmt(amount/CV_STOCK_SCALE))+' '+String(m.unit||'')+' · '+String(m.name||'Article')),make('p','sub',[mark==='reversal'?'Contre-mouvement enregistré':mark==='reversed'?'Mouvement compensé':m.reason||'Mouvement',Number.isFinite(Date.parse(m.date))?new Date(m.date).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'Date à vérifier'].join(' · ')));const buttons=make('div');if(mark==='reversed'||mark==='reversal'){buttons.appendChild(make('span','status purple',mark==='reversed'?'Compensé':'Correction'))}else if(plan?.ok){const undo=make('button','ghost','Compenser');undo.type='button';undo.addEventListener('click',()=>{if(!memberMode&&(state.stockMovements||[]).some(x=>x.id===m.id))undoStockMovement(m.id)});buttons.appendChild(undo)}else{buttons.appendChild(make('span','tiny',plan?.reason||'À vérifier'))}card.append(text,buttons);moves.appendChild(card)}
   if(movements.length>limit){const more=make('button','ghost full','Afficher 20 mouvements supplémentaires');more.type='button';more.addEventListener('click',()=>{limit+=20;draw()});moves.appendChild(more)}
  }
  const prior=renderStock;renderStock=function(){prior();try{if(memberMode){document.getElementById('cvNightStockFilters')?.remove();document.getElementById('cvNightStockHistory')?.remove();return}draw()}catch(error){console.warn('Filtres de stock indisponibles',error)}};
