@@ -167,3 +167,16 @@ async function testPaymentCreation(){
  assert.equal(await run(),true);console.log('PASS : soldes globaux par alias, dossiers conflictuels exclus et encaissements protégés.');
 }
 testPaymentCreation().catch(e=>{console.error(e);process.exitCode=1});
+
+const gmailIdentityStart=html.indexOf('function cvNightResolveGmailContact('),gmailIdentityEnd=html.indexOf('function cv18Contact(',gmailIdentityStart);
+const mailIdentity=new Function('cvNightContactEmail',html.slice(gmailIdentityStart,gmailIdentityEnd)+';return cvNightResolveGmailContact')(contactFns.email);
+const ga={id:'a',name:'Alice Test',email:'shared@example.fr'},gb={id:'b',name:'Bob Test',email:'shared@example.fr',cvContactDistinct:true};
+assert.equal(mailIdentity({email:'shared@example.fr',name:'Bob Test'},[ga,gb],[]).record.id,'b');assert.equal(mailIdentity({email:'shared@example.fr',name:'Alice Test'},[ga,gb],[]).record.id,'a');assert.ok(mailIdentity({email:'shared@example.fr',name:'Famille'},[ga,gb],[]).ambiguous);assert.equal(mailIdentity({email:'shared@example.fr',name:''},[ga,gb],[]).record,null);
+assert.equal(mailIdentity({email:'shared@example.fr',name:'Alice Test'},[ga],[{...ga,id:'p'}]).kind,'client');assert.equal(mailIdentity({email:'new@example.fr',name:'Other'},[ga,gb],[]).kind,'new');
+assert.ok(mailIdentity({email:'new@example.fr',name:'Other',messageId:'m'},[],[{id:'p',email:'other@example.fr',gmailMessageIds:['m']}]).ambiguous);
+assert.equal(mailIdentity({email:'shared@example.fr',name:'Other',messageId:'m'},[ga],[{id:'p',email:'shared@example.fr',name:'Other',cvContactDistinct:true,gmailMessageIds:['m']}]).record.id,'p');
+const ensureStart=html.indexOf('function v163EnsureProspect(m,stage='),ensureEnd=html.indexOf('v16GmailProspect=async function',ensureStart);
+const ensureAmbiguous=new Function("let state={prospects:[]};function v163FindContact(){return{kind:'new',record:null,ambiguous:true}}function v163MessageEmail(){return 'shared@example.fr'}"+html.slice(ensureStart,ensureEnd)+";return function(){const r=v163EnsureProspect({id:'m'});return {kind:r.kind,created:r.created,count:state.prospects.length}}")();
+assert.deepEqual(ensureAmbiguous(),{kind:'ambiguous',created:false,count:0});
+assert.ok(html.includes('function v163MessageEmail(m){return v163Email(m?.fromEmail)||v163Email(m?.from)}'));
+console.log('PASS : expéditeurs Gmail partagés, coordonnées ambiguës et aucune création de fiche automatique.');
