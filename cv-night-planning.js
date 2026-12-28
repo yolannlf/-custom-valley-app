@@ -1,3 +1,14 @@
+function cvNightCalendarShift(year,month,day,delta){
+ if(!Number.isInteger(year)||!Number.isInteger(month)||!Number.isInteger(delta)||Math.abs(delta)>120)return null;
+ const next=new Date(year,month+delta,1,12),y=next.getFullYear(),m=next.getMonth(),last=new Date(y,m+1,0,12).getDate(),selected=Number(String(day||'').slice(-2)),d=Number.isInteger(selected)&&selected>=1?Math.min(last,selected):1;
+ return{year:y,month:m,day:y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
+}
+function cvNightCalendarCounts(appointments,tasks,dayFor){
+ const byDay=new Map(),add=(day,key)=>{if(!day||!cvNightReminderDay(day))return;const count=byDay.get(day)||{appointments:0,tasks:0};count[key]++;byDay.set(day,count)};
+ for(const a of appointments||[])if(a?.status!=='Annulé'&&Number.isFinite(Date.parse(a?.date)))add(dayFor(a.date),'appointments');
+ for(const t of tasks||[])if(!t?.done)add(cvNightTaskDay(t),'tasks');return byDay
+}
+
 /* Une réservation en plusieurs fiches ne doit pas gonfler le planning.
    Les fiches avec des différences ou des pièces distinctes restent accessibles. */
 function cvNightPlanningDisplay(snapshot){

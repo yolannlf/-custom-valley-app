@@ -587,3 +587,7 @@ for(const patch of [{date:'2027-01-04T09:30:00+01:00'},{status:'Annulé'},{notes
 const idConflict=planDisplay({appts:[baseDisplay,{...baseDisplay,status:'Annulé'}]});assert.equal(idConflict.rows.length,1);assert.equal(idConflict.conflicts.length,1);
 assert.ok(html.includes('planningDisplay=cvNightPlanningDisplay(state)')&&html.includes('prefix=planCalendar(display.rows)')&&html.includes('display.conflicts.length'));
 console.log('PASS : même rendez-vous compté une seule fois dans le planning et l’accueil ; fiches contradictoires signalées, pièces distinctes conservées.');
+
+const shiftMonth=get('cvNightCalendarShift');assert.equal(shiftMonth(2026,11,'2026-12-31',1).day,'2027-01-31');assert.equal(shiftMonth(2027,0,'2027-01-31',1).day,'2027-02-28');assert.equal(shiftMonth(2028,0,'2028-01-31',1).day,'2028-02-29');assert.equal(shiftMonth(2027,0,'2027-01-30',-1).day,'2026-12-30');assert.equal(shiftMonth(2027,0,'',1).day,'2027-02-01');
+const days=get('cvNightCalendarCounts')(dplan.rows,[{id:'task1',due:'2027-01-03',done:false},{id:'task2',due:'2027-01-03',done:true}],v=>String(v).slice(0,10));assert.equal(days.get('2027-01-03').appointments,2);assert.equal(days.get('2027-01-03').tasks,1);assert.ok(html.includes('function calendarToday()')&&html.includes('aria-pressed="'));
+console.log('PASS : calendrier, jour sélectionné cohérent au changement de mois, année bissextile, retour aujourd’hui, compteurs calculés une seule fois.');
