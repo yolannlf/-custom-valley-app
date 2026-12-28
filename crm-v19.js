@@ -200,7 +200,7 @@ function installCv19(){
  const matches=(records,row)=>records.some(r=>same(r,row));
  const sortDate=(a,b)=>String(b.created_at||b.createdAt||b.date||'').localeCompare(String(a.created_at||a.createdAt||a.date||''));
  const leads=()=>siteLeads||[];
- const leadFor=a=>leads().find(l=>a.siteLeadId&&l.id===a.siteLeadId||a.siteSubmissionId&&l.submission_id===a.siteSubmissionId||l.submission_id&&a.id==='site-rdv-'+l.submission_id);
+ const leadFor=a=>a?leads().find(l=>a.siteLeadId&&l.id===a.siteLeadId||a.siteSubmissionId&&l.submission_id===a.siteSubmissionId||l.submission_id&&a.id==='site-rdv-'+l.submission_id):null;
  const apptFor=l=>(state.appts||[]).find(a=>a.siteLeadId===l.id||l.submission_id&&(a.siteSubmissionId===l.submission_id||a.id==='site-rdv-'+l.submission_id));
  const readPrice=l=>{const p=l?.payload||{},raw=clean(p['Prix vitres teintées']||p['Tarif indicatif lustrage']||p['Tarif indicatif lustrage des phares']||p.Tarif);return /^\d+(?:[ \u00a0\u202f]\d{3})*(?:[,.]\d{1,2})?\s*€\s*$/.test(raw)?Number(raw.replace(/[\s€]/g,'').replace(',','.')):null};
  const details=(l,a)=>{const p=l?.payload||a?.siteBookingDetails||{};return {'Année du véhicule':p['Année du véhicule'],'Immatriculation':p.Plaque,'Carrosserie':p['Type de véhicule']||p['Carrosserie lustrage'],'Vitres à teinter':p['Option souhaitée'],'Teinte':p['Teinte souhaitée'],'Formule':p['Formule lustrage']==='brillance'?'Brillance · 1 passe':p['Formule lustrage']==='correction'?'Correction · 2 passes':p['Formule lustrage'],'Céramique':p['Traitement céramique souhaité'],'Phares':p['Nombre de phares à lustrer'],'Lieu':p.Lieu,'Durée réservée':p.Durée,'Tarif transmis':p['Prix vitres teintées']||p['Tarif indicatif lustrage']||p['Tarif indicatif lustrage des phares']||p.Tarif,'CGV acceptées':p._cgv_accepted_at?safeDate(p._cgv_accepted_at):undefined,'Référence':p._reference}};
@@ -233,7 +233,7 @@ function installCv19(){
  v17OpenClientGroup=function(token){if(memberMode)return oldClientGroup(token);const group=v17ClientGroup(token);if(group)groupView(group)};
  const previousOwnerModal=modal;
  const ownerModal=function(t,id){if(memberMode)return previousOwnerModal(t,id);if(t==='clientView'){const group=v17ClientGroups().find(g=>g.records.some(c=>c.id===id));return group?groupView(group):previousOwnerModal(t,id)}previousOwnerModal(t,id);if(t==='apptEdit'){
- const a=apptBy(id);if(!a)return;const l=leadFor(a),c=clientBy(a.clientId),g=c&&v17ClientGroups().find(x=>x.records.some(r=>r.id===c.id)),box=document.createElement('section');box.className='cv19-contactcard cv19-apptinfo';box.innerHTML=`<h3>Client et réservation</h3>${labelRows({'Client':c?.name||l?.name||'Sans client','Téléphone':c?.phone||l?.phone||'Non renseigné','E-mail':c?.email||l?.email||'Non renseigné','Véhicule':a.vehicle||l?.vehicle||c?.vehicle,'RDV':safeDate(a.date),'Réservation reçue le':safeDate(l?.created_at||a.createdAt),'Origine':l||a.siteSubmissionId?'Site internet':'Application','Statut du site':l?.payload?._booking_status==='confirmed'||a.siteBookingDetails?._booking_status==='confirmed'?'Confirmé en ligne':undefined,...details(l,a)})}${g?'<button type="button" class="ghost full" id="cv19ApptClient">Ouvrir la fiche client complète</button>':''}`;sheet.querySelector('h2')?.after(box);const b=box.querySelector('button');if(b)b.onclick=()=>groupView(g);const financeGroup=typeof cvNightFinanceGroupFor==='function'?cvNightFinanceGroupFor(state.appts||[],a.id):null;if(financeGroup?.conflict){const n=document.createElement('p');n.className='notice';n.textContent='Solde à vérifier : '+financeGroup.issues.join(' · ')+'. Aucun encaissement supplémentaire sur ce dossier avant vérification.';box.append(n)}readyControls(a,box);arrivalControls(a,box);if(typeof cvIntakeControls==='function')cvIntakeControls(a,box);
+ const a=apptBy(id);if(!a)return;const l=leadFor(a),c=clientBy(a.clientId),g=c&&v17ClientGroups().find(x=>x.records.some(r=>r.id===c.id)),box=document.createElement('section');box.className='cv19-contactcard cv19-apptinfo';box.innerHTML=`<h3>Client et réservation</h3>${labelRows({'Client':c?.name||l?.name||'Sans client','Téléphone':c?.phone||l?.phone||'Non renseigné','E-mail':c?.email||l?.email||'Non renseigné','Véhicule':a.vehicle||l?.vehicle||c?.vehicle,'RDV':safeDate(a.date),'Réservation reçue le':safeDate(l?.created_at||a.createdAt),'Origine':l||a.siteSubmissionId?'Site internet':'Application','Statut du site':l?.payload?._booking_status==='confirmed'||a.siteBookingDetails?._booking_status==='confirmed'?'Confirmé en ligne':undefined,...details(l,a)})}${g?'<button type="button" class="ghost full" id="cv19ApptClient">Ouvrir la fiche client complète</button>':''}`;sheet.querySelector('h2')?.after(box);const b=box.querySelector('button');if(b)b.onclick=()=>groupView(g);const financeGroup=typeof cvNightFinanceGroupFor==='function'?cvNightFinanceGroupFor(state.appts||[],a.id):null;if(financeGroup?.conflict){const n=document.createElement('p');n.className='notice';n.textContent='Solde à vérifier : '+financeGroup.issues.join(' · ')+'. Aucun encaissement supplémentaire sur ce dossier avant vérification.';box.append(n)}readyControls(a,box);arrivalControls(a,box);cv19TrackingStatusControls(a,box);if(typeof cvIntakeControls==='function')cvIntakeControls(a,box);
  }else if(t==='prospectView'){const p=(state.prospects||[]).find(x=>x.id===id);if(!p)return;const ms=contactMail([p]),req=leads().filter(l=>same(p,l));const b=document.createElement('div');b.innerHTML=section('Conversations Gmail',actionRows(ms,'mail',mailDisplay)||empty('Aucun mail lié'),ms.length)+section('Demandes du site',actionRows(req,'lead',l=>`<span><b>${esc(l.service||'Demande')}</b><small>${safeDate(l.created_at)}</small></span>`)||empty('Aucune demande liée'),req.length);sheet.append(b);bindRows(b,'mail',ms,cv18MailThread);bindRows(b,'lead',req,leadView)} };
  // Boot restores the original role-aware modal; install owner wrapper afterwards.
  const installPrevious=installRoleInterface;installRoleInterface=function(){installPrevious();if(!memberMode)modal=ownerModal};
@@ -259,75 +259,172 @@ function installCv19(){
  const root=document.getElementById('cv19InboxRows'),search=document.getElementById('cv19MailSearch');function draw(){const q=clean(search.value),rule=rules[inbox]||rules.todo,shown=rows.filter(x=>rule(x)&&cv19MailMatches(x,q));document.getElementById('cv19MailResults').textContent=shown.length+' conversation(s) dans cette vue';root.innerHTML=shown.map((r,i)=>`<article class="cv19-inbox-row"><button type="button" data-cv19-msg="${i}" class="cv19-row"><span><b>${esc(r.who.record?.name||v163MessageName(r.m))}</b><small class="cv19-subject">${esc(r.m.subject||'Sans objet')}</small><small>${safeDate(r.m.date)} · ${r.messages.length} message(s)${cv19MailUnread(r)?' · Non lu Gmail':''}</small>${cv19MailOverdue(r)?'<small class="cv19-next">À traiter depuis au moins 3 jours</small>':''}${r.messages.some(m=>preparedIds.has(String(m.id)))?'<small>Brouillon déjà préparé · historique local</small>':''}</span><span class="pill">${r.hidden?'Masqué':r.done?'Traité':r.automatic?'Auto':r.who.ambiguous?'À vérifier':r.who.kind==='client'?'Client':r.who.kind==='prospect'?'Prospect':'Nouveau'}</span></button><div class="cv19-buttons cv19-mail-actions">${r.hidden?`<button class="mini" data-cv19-restore="${i}">Restaurer</button>`:`<button class="mini" data-cv19-done="${i}">${r.done?'Remettre à traiter':'Marquer traité'}</button><button class="mini" data-cv19-hide="${i}">Masquer le fil</button>`}</div></article>`).join('')||empty('Aucune conversation dans cette vue');bindRows(root,'msg',shown,cv18MailThread);bindRows(root,'done',shown,r=>cv18ToggleMail(r.m,!r.done));bindRows(root,'hide',shown,async r=>{if(!confirm('Masquer cette conversation seulement dans Custom Valley ? Aucun message ne sera supprimé de Gmail.'))return;for(const m of r.messages)v165HiddenMessageMap()[String(m.id)]=isoNow();await save();v17RenderGmailManager()});bindRows(root,'restore',shown,async r=>{const hiddenContacts=[...new Set(r.messages.map(v165MessageContactKey).filter(k=>!!v165HiddenContactMap()[k]))];if(hiddenContacts.length&&!confirm('Ce contact est masqué dans son ensemble. Restaurer aussi ses autres conversations ?'))return;for(const m of r.messages)delete v165HiddenMessageMap()[String(m.id)];for(const k of hiddenContacts)delete v165HiddenContactMap()[k];await save();v17RenderGmailManager()})}search.oninput=()=>{mailQ=search.value;draw()};moreBody.querySelectorAll('[data-inbox]').forEach(b=>b.onclick=()=>{inbox=b.dataset.inbox;v17RenderGmailManager()});document.getElementById('cv19MailFilter').onchange=e=>{inbox=e.target.value||'todo';v17RenderGmailManager()};document.getElementById('cv19MailRefresh').onclick=()=>g.connected?v16GmailSync(false):v175ConnectGmail();document.getElementById('cv19Reconnect').onclick=v175ConnectGmail;const d=document.getElementById('cv19Disconnect');if(d)d.onclick=v175DisconnectGmail;draw();};
  // Automatic booking tracking uses the same server-issued link in both mails.
  const cv19TrackingCache=new Map();let cv19TrackingBusy=false;
- const trackingLead=a=>{const l=leadFor(a);return (l?.payload?._booking_status==='confirmed'||a?.siteBookingDetails?._booking_status==='confirmed')?(l?.id||a.siteLeadId||''):''};
+ const trackingLead=a=>{if(!a)return '';const l=leadFor(a);return (l?.payload?._booking_status==='confirmed'||a?.siteBookingDetails?._booking_status==='confirmed')?(l?.id||a.siteLeadId||''):''};
  const trackingPayload=a=>{const p=v15JobPayload(a);if(a.status==='À confirmer'&&String(a.notes||'').startsWith('Demande reçue sur le site · à confirmer avec le client'))p.status='Confirmé';return p};
- const syncBooking=async a=>{const id=trackingLead(a);if(!id)return null;const p=trackingPayload(a),result=await v15PortalApi('owner_booking_sync',{lead_id:id,appt_id:a.id,payload:p,status:p.status});if(result.ok)cv19TrackingCache.set(id,JSON.stringify(p));return result};
- const syncManual=v15SyncPublishedJobs;v15SyncPublishedJobs=async function(){await syncManual();if(memberMode||!syncCfg?.token||!navigator.onLine||cv19TrackingBusy)return;cv19TrackingBusy=true;try{const candidates=(state.appts||[]).filter(a=>trackingLead(a)&&(!a.date||Date.parse(a.date)>=Date.now()-30*86400000||cv19TrackingCache.has(trackingLead(a)))).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));for(const a of candidates.filter(a=>cv19TrackingCache.get(trackingLead(a))!==JSON.stringify(trackingPayload(a))).slice(0,20)){try{await syncBooking(a)}catch(e){if(/tracking_revoked/.test(String(e?.message||e)))cv19TrackingCache.set(trackingLead(a),JSON.stringify(trackingPayload(a)))}}}finally{cv19TrackingBusy=false}};
- const shareManual=v15ShareJob;v15ShareJob=async function(id){const a=apptBy(id);if(!a||memberMode||!trackingLead(a))return shareManual(id);try{const r=await syncBooking(a);if(!r?.token)throw Error('Lien indisponible');const url='https://customvalley.fr/suivi.html?t='+encodeURIComponent(r.token),text='Bonjour, vous pouvez suivre votre véhicule chez Custom Valley ici : '+url;if(navigator.share)await navigator.share({title:'Suivi véhicule — Custom Valley',text,url});else{await navigator.clipboard.writeText(text);alert('Lien de suivi copié.')}}catch(e){if(e?.name!=='AbortError')alert('Suivi automatique impossible : '+(e?.message||e))}};
- const isWebsiteBooking=a=>!!(a&&(a.siteLeadId||a.siteSubmissionId||String(a.id).startsWith('site-rdv-')));
+ const isWebsiteBooking=a=>cvNightJobIsSite(a);
  const cancelledLeadId=a=>leadFor(a)?.id||a.siteLeadId||'';
- async function cancelOnline(a){if(!syncCfg?.token||!navigator.onLine)throw Error('Connecte l’application à Internet et à la synchronisation Patron avant d’annuler.');let id=cancelledLeadId(a);if(!id){await loadSiteLeads(false);id=cancelledLeadId(a)}if(!id)throw Error('Impossible de retrouver la réservation en ligne. Actualise les demandes du site avant de réessayer.');const res=await v15PortalApi('owner_booking_revoke',{lead_id:id,appt_id:a.id});if(!res?.ok)throw Error('Annulation non confirmée');cv19TrackingCache.delete(id);const l=leadFor(a);if(l){l.status='archive';l.payload={...l.payload,_booking_status:'cancelled'}}return id}
- const deleteTracked=deleteAppt;deleteAppt=async function(id){const a=apptBy(id);if(a&&typeof cvNightAppointmentDeleteBlock==='function'){const block=cvNightAppointmentDeleteBlock(state,id);if(block)return alert(block)}if(memberMode&&typeof cvNightEmployeeBookingBlock==='function'){const reason=cvNightEmployeeBookingBlock(a,'delete');if(reason)return alert(reason)}if(!a||memberMode||!isWebsiteBooking(a)&&!a.portalToken&&!a.readyMailState)return deleteTracked(id);if(!confirm('Supprimer ce rendez-vous et annuler ses rappels et son lien de suivi ? Les encaissements sont conservés.'))return;try{if(isWebsiteBooking(a))await cancelOnline(a);else{if(!syncCfg?.token||!navigator.onLine)throw Error('Connecte l’application à Internet et à la synchronisation Patron avant d’annuler.');await v15PortalApi('owner_job_revoke',{appt_id:id})}}catch(e){alert('Rendez-vous conservé : '+(e?.message||e));return}if(a.siteSubmissionId)ensureSyncMeta(state).syncMeta.tombstones.appts['site-rdv-'+a.siteSubmissionId]=isoNow();state.appts=state.appts.filter(x=>x.id!==id);await save();closeM()};
+ async function syncBookingCore(a){
+  if(!a||!cvNightJobCanNotify(state,a)||!cvNightJobTrackingOpen(a.date))throw Error('Suivi annulé, en attente ou expiré.');
+  const id=trackingLead(a);if(!id)throw Error('Réservation en ligne introuvable.');
+  const group=cvNightFinanceGroupFor(state.appts,a.id);
+  if(group?.members.some(x=>x.status==='Annulé')||group?.issues.some(x=>!['prix différents','prix non renseigné ou invalide','statuts différents'].includes(x)))throw Error('Rendez-vous dupliqué incohérent : vérifie les fiches avant de transmettre le suivi.');
+  const p=trackingPayload(a),ids=[a.id,...(group?.members||[]).filter(x=>x.id!==a.id).map(x=>x.id)];let result,linkedId;
+  for(const candidate of ids){try{result=await v15PortalApi('owner_booking_sync',{lead_id:id,appt_id:candidate,payload:p,status:p.status});linkedId=candidate;break}catch(e){if(!/tracking_conflict/.test(String(e?.message||e))||candidate===ids.at(-1))throw e}}
+  if(result?.ok!==true||typeof result.token!=='string'||!/^rdv_[0-9a-f]{64}$/.test(result.token))throw Error('Lien de suivi non confirmé.');
+  if(!cvNightJobCanNotify(state,apptBy(a.id)))throw Error('Le rendez-vous a changé pendant la synchronisation.');
+  cv19TrackingCache.set(id,JSON.stringify(p));return{...result,apptId:linkedId}
+ }
+ const syncBooking=async a=>cvNightWithJobLock(a.id,()=>syncBookingCore(apptBy(a.id)));
+ const cv19CancelRetry=new Map();
+ async function cancelOnline(a,quiet=false){
+  if(!syncCfg?.token||!navigator.onLine)throw Error('Connecte l’application à Internet et à la synchronisation Patron avant d’annuler.');
+  let id=cancelledLeadId(a);if(!id){await loadSiteLeads(quiet);a=apptBy(a.id)||a;id=cancelledLeadId(a)}
+  if(!id)throw Error('Impossible de retrouver la réservation en ligne. Actualise les demandes du site avant de réessayer.');
+  await cvNightRevokeJobGroup(a.id,id,quiet);cv19TrackingCache.delete(id);
+  const l=leadFor(apptBy(a.id)||a);if(l){l.status='archive';l.payload={...l.payload,_booking_status:'cancelled'}}return id
+ }
+ const syncManual=v15SyncPublishedJobs;
+ v15SyncPublishedJobs=async function(){
+  await syncManual();if(memberMode||!syncCfg?.token||!navigator.onLine||cv19TrackingBusy)return;cv19TrackingBusy=true;
+  try{
+   const cancelled=(state.appts||[]).filter(a=>isWebsiteBooking(a)&&a.status==='Annulé'&&!a.portalRevokedAt&&cvNightJobRevocation(state,a.id)?.state!=='revoked');
+   for(const a of cancelled){const key=cancelledLeadId(a)||String(a.id);if((cv19CancelRetry.get(key)||0)>Date.now())continue;cv19CancelRetry.set(key,Date.now()+60000);try{await cancelOnline(a,true)}catch(e){}}
+   const candidates=(state.appts||[]).filter(a=>trackingLead(a)&&cvNightJobCanNotify(state,a)&&cvNightJobTrackingOpen(a.date)).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)||(Date.parse(b._updatedAt||b.updatedAt||b.createdAt)||0)-(Date.parse(a._updatedAt||a.updatedAt||a.createdAt)||0)),seen=new Set();
+   for(const a of candidates){const id=trackingLead(a);if(seen.has(id))continue;seen.add(id);if(seen.size>20)break;if(cv19TrackingCache.get(id)===JSON.stringify(trackingPayload(a)))continue;try{await syncBooking(a)}catch(e){if(/tracking_revoked/.test(String(e?.message||e)))cv19TrackingCache.set(id,JSON.stringify(trackingPayload(a)))}}
+  }finally{cv19TrackingBusy=false}
+ };
+ const shareManual=v15ShareJob;
+ v15ShareJob=async function(id){
+  const a=apptBy(id);if(!a||memberMode)return;
+  if(!cvNightJobCanNotify(state,a)||!cvNightJobTrackingOpen(a.date))return alert('Le suivi de ce rendez-vous est annulé, en attente ou expiré.');
+  if(!isWebsiteBooking(a))return shareManual(id);
+  try{if(!trackingLead(a)){await loadSiteLeads(true);if(!trackingLead(apptBy(id)))throw Error('Réservation en ligne introuvable. Aucun autre lien créé.')}
+   const r=await syncBooking(apptBy(id));if(!cvNightJobCanNotify(state,apptBy(id)))throw Error('Le rendez-vous a changé.');const url='https://customvalley.fr/suivi.html?t='+encodeURIComponent(r.token),text='Bonjour, vous pouvez suivre votre véhicule chez Custom Valley ici : '+url;
+   if(navigator.share)await navigator.share({title:'Suivi véhicule — Custom Valley',text,url});else{await navigator.clipboard.writeText(text);alert('Lien de suivi copié.')}
+  }catch(e){if(e?.name!=='AbortError')alert('Suivi automatique impossible : '+String(e?.message||e))}
+ };
+ const deleteTracked=deleteAppt;
+ deleteAppt=async function(id){
+  let a=apptBy(id);if(!a)return;
+  const block=cvNightAppointmentDeleteBlock(state,id);if(block)return alert(block);
+  if(memberMode){const reason=cvNightEmployeeBookingBlock(a,'delete');if(reason)return alert(reason);return deleteTracked(id)}
+  if(!isWebsiteBooking(a)&&!cvNightJobHasArtifacts(a))return deleteTracked(id);
+  if(!confirm('Supprimer ce rendez-vous et annuler ses rappels et son lien de suivi ? Les encaissements sont conservés.'))return;
+  const ids=cvNightJobGroupIds(id);
+  try{if(isWebsiteBooking(a))await cancelOnline(a);else await cvNightRevokeJobGroup(id)}
+  catch(e){alert('Rendez-vous conservé : '+String(e?.message||e));return false}
+  const currentBlock=cvNightAppointmentDeleteBlock(state,id);if(currentBlock){alert('Rendez-vous annulé mais conservé : '+currentBlock);return false}
+  const prior=state.appts.slice(),tombs=clone(ensureSyncMeta(state).syncMeta.tombstones.appts),selected=prior.filter(x=>ids.includes(String(x.id)));
+  for(const row of selected)if(row.siteSubmissionId)state.syncMeta.tombstones.appts['site-rdv-'+row.siteSubmissionId]=isoNow();
+  state.appts=prior.filter(x=>!ids.includes(String(x.id)));
+  try{await save();closeM();return true}catch(e){state.appts=prior;state.syncMeta.tombstones.appts=tombs;alert('Suivi annulé, suppression locale non enregistrée. Réessaie.');return false}
+ };
+ function cv19StatusChangeBlocked(a,next){
+  if(!a||!next)return 'Rendez-vous ou statut introuvable.';
+  if(next!=='Annulé'&&(cvNightJobRevocationHold(state,a)||a.status==='Annulé'&&(isWebsiteBooking(a)||cvNightJobHasArtifacts(a))))return 'Ce rendez-vous a un suivi annulé ou en attente. Termine l’annulation ou crée un nouveau rendez-vous ; l’ancien lien ne sera pas réactivé.';
+  return ''
+ }
+ async function cv19CancelBeforeStatus(a,next){
+  if(next!=='Annulé'||memberMode)return;
+  if(isWebsiteBooking(a))await cancelOnline(a);else if(cvNightJobHasArtifacts(a))await cvNightRevokeJobGroup(a.id)
+ }
+ const priorApptStatus=saveApptStatus;let cv19ApptStatusBusy=false;
+ saveApptStatus=async function(id){
+  if(cv19ApptStatusBusy)return false;cv19ApptStatusBusy=true;
+  try{const a=apptBy(id),next=document.getElementById('editStatus')?.value;
+   if(!a)return false;const blocked=memberMode?cvNightEmployeeBookingBlock(a,'upsert',{status:next}):cv19StatusChangeBlocked(a,next);if(blocked){alert(blocked);return false}
+   try{await cv19CancelBeforeStatus(a,next)}catch(e){alert('Annulation non confirmée : '+String(e?.message||e));return false}
+   return await priorApptStatus(id)
+  }finally{cv19ApptStatusBusy=false}
+ };
+
  const priorApptEdit=saveApptEdit;let cv19ApptEditBusy=false;
 saveApptEdit=async function(id){
  if(cv19ApptEditBusy)return false;cv19ApptEditBusy=true;try{
  const a=apptBy(id),nextStatus=document.getElementById('eastatus')?.value;
  if(!a)return false;
+ if(!memberMode){const blocked=cv19StatusChangeBlocked(a,nextStatus);if(blocked){alert(blocked);return false}}
  if(memberMode&&typeof cvNightEmployeeBookingBlock==='function'){const reason=cvNightEmployeeBookingBlock(a,'upsert',{status:nextStatus,date:document.getElementById('eadt')?.value||undefined,duration:document.getElementById('eadur')?.value,service:document.getElementById('easrv')?.value});if(reason){alert(reason);return false}}
  if(nextStatus!=='Annulé'){const date=document.getElementById('eadt')?.value,price=Number(document.getElementById('eaprice')?.value||0),duration=Number(document.getElementById('eadur')?.value);if(!date||!Number.isFinite(Date.parse(date))||!Number.isFinite(price)||price<0||!Number.isFinite(duration)||duration<=0){alert('Vérifie la date, la durée et le prix avant d’enregistrer.');return false}}
  if(!memberMode&&!isWebsiteBooking(a)&&!trackingLead(a)&&nextStatus!=='Annulé'&&typeof cvNightConfirmAppointment==='function'){
   const proposal={...a,date:new Date(document.getElementById('eadt').value).toISOString(),duration:Number(document.getElementById('eadur').value),status:nextStatus,service:document.getElementById('easrv')?.value||a.service,vehicle:document.getElementById('eaveh')?.value||a.vehicle,employeeId:document.getElementById('eaemployee')?.value||''};
   const moved=Date.parse(proposal.date)!==Date.parse(a.date)||proposal.duration!==Number(a.duration)||proposal.employeeId!==String(a.employeeId||'')||['Annulé','Terminé','Livré'].includes(a.status)&&!['Annulé','Terminé','Livré'].includes(nextStatus);
+  if(moved&&cvNightJobHasArtifacts(a)&&!cvNightJobTrackingOpen(a.portalTrackingDate||a.date)&&cvNightJobTrackingOpen(proposal.date)){alert('L’ancien lien de suivi a expiré. Crée un nouveau rendez-vous plutôt que de réactiver ce lien.');return false}
   if(moved&&!cvNightConfirmAppointment(state,proposal,a.id))return false;
  }
- if(!memberMode&&isWebsiteBooking(a)&&nextStatus==='Annulé'){
-  try{await cancelOnline(a)}catch(e){alert('Annulation non confirmée : '+(e?.message||e));return}
- }else if(!memberMode&&trackingLead(a)){
+ if(!memberMode&&nextStatus==='Annulé'){
+  try{await cv19CancelBeforeStatus(a,nextStatus)}catch(e){alert('Annulation non confirmée : '+String(e?.message||e));return false}
+ }else if(!memberMode&&isWebsiteBooking(a)){
+  if(!trackingLead(a)){alert('Réservation en ligne introuvable. Actualise les demandes du site avant de modifier le rendez-vous.');return false}
   try{
    const nextDate=new Date(document.getElementById('eadt').value).toISOString();
    if(document.getElementById('easrv').value!==a.service||Number(document.getElementById('eadur').value)!==Number(a.duration))throw Error('La prestation et la durée d’un rendez-vous en ligne ne peuvent pas être modifiées ici.');
    if(nextDate!==new Date(a.date).toISOString()){
     if(!syncCfg?.token||!navigator.onLine)throw Error('Connecte l’application à Internet et à la synchronisation Patron.');
-    const leadId=trackingLead(a),r=await v15PortalApi('owner_booking_reschedule',{lead_id:leadId,appt_id:a.id,old_date:a.date,new_date:nextDate,hours:Number(a.duration)});
+    const leadId=trackingLead(a),r=await cvNightWithJobLock(a.id,async()=>{if(!cvNightJobCanNotify(state,apptBy(a.id)))throw Error('Annulation en cours.');return v15PortalApi('owner_booking_reschedule',{lead_id:leadId,appt_id:a.id,old_date:a.date,new_date:nextDate,hours:Number(a.duration)})});
     if(!r?.ok||!r.preferred_date)throw Error('Déplacement non confirmé.');
     const l=leadFor(a),local=r.preferred_date;
     if(l){l.preferred_date=local;l.payload={...l.payload,'Date souhaitée':local,'Jour souhaité':local.slice(0,10),'Heure souhaitée':local.slice(-5)};}
     if(a.siteBookingDetails)a.siteBookingDetails={...a.siteBookingDetails,'Date souhaitée':local,'Jour souhaité':local.slice(0,10),'Heure souhaitée':local.slice(-5)};
     cv19TrackingCache.delete(leadId);
    }
-  }catch(e){alert('Rendez-vous conservé : '+(e?.message||e));return}
+  }catch(e){alert('Rendez-vous conservé : '+String(e?.message||e));return false}
  }
+ if(!memberMode&&nextStatus!=='Annulé'&&cvNightJobRevocationHold(state,apptBy(id))){alert('Annulation en cours : modification refusée.');return false}
  return await priorApptEdit(id);
  }finally{cv19ApptEditBusy=false}
 };
  function cv19ParisIso(s){const target=Date.parse(s+':00Z');if(!Number.isFinite(target))return null;let n=target;const f=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});for(let i=0;i<3;i++){const seen=Date.parse(f.format(new Date(n)).replace(' ','T')+'Z');if(!Number.isFinite(seen))return null;n+=target-seen;}return new Date(n).toISOString();}
-const previousLoadCancelled=loadSiteLeads;loadSiteLeads=async function(silent=true){await previousLoadCancelled(silent);if(memberMode||siteLeadsError)return;let changed=false;for(const a of state.appts||[]){const l=leadFor(a);if(l?.payload?._booking_status==='cancelled'&&a.status!=='Annulé'){a.status='Annulé';changed=true}else if(l?.payload?._booking_status==='confirmed'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(l.preferred_date||'')){const date=cv19ParisIso(l.preferred_date);if(date&&(!Number.isFinite(Date.parse(a.date))||date!==new Date(a.date).toISOString())){a.date=date;a._updatedAt=isoNow();changed=true;cv19TrackingCache.delete(trackingLead(a));}}}if(changed){await save(true);render()}};
+const previousLoadCancelled=loadSiteLeads;loadSiteLeads=async function(silent=true){await previousLoadCancelled(silent);if(memberMode||siteLeadsError)return;let changed=false;for(const a of state.appts||[]){const l=leadFor(a);if(l?.payload?._booking_status==='cancelled'&&a.status!=='Annulé'){a.status='Annulé';if(a.siteBookingDetails)a.siteBookingDetails={...a.siteBookingDetails,_booking_status:'cancelled'};changed=true}else if(!cvNightJobRevocationHold(state,a)&&l?.payload?._booking_status==='confirmed'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(l.preferred_date||'')){const date=cv19ParisIso(l.preferred_date);if(date&&(!Number.isFinite(Date.parse(a.date))||date!==new Date(a.date).toISOString())){a.date=date;a._updatedAt=isoNow();changed=true;cv19TrackingCache.delete(trackingLead(a));}}}if(changed){await save(true);render()}};
 
 
  const arrivalBusy=new Set();
  async function sendArrival(a,quiet=false){
-  if(!a||memberMode||!['Véhicule arrivé','En cours'].includes(a.status)||arrivalBusy.has(a.id)||['pending','sending','sent','failed','unknown','cancelled'].includes(a.arrivalMailState))return;
-  const l=leadFor(a),c=clientBy(a.clientId),recipient=email(l?.email||c?.email);
-  if(!recipient||!syncCfg?.token||!navigator.onLine){if(!quiet)alert(!recipient?'Adresse e-mail manquante : renseigne-la, puis réessaie l’envoi du suivi.':'Réception enregistrée. Le suivi sera envoyé après reconnexion.');return;}
-  arrivalBusy.add(a.id);try{
-   let id=trackingLead(a);if(isWebsiteBooking(a)&&!id){await loadSiteLeads(false);id=trackingLead(a);if(!id)throw Error('Réservation en ligne introuvable.');}
-   if(id){const linked=await syncBooking(a);if(!linked?.ok||!linked.token)throw Error('Lien de suivi indisponible.');}
-   else if(!await v15PublishJob(a.id,true))throw Error('Suivi non publié.');
-   const r=await v15PortalApi('owner_vehicle_arrived',{appt_id:a.id,lead_id:id||null,email:recipient,vehicle:a.vehicle||l?.vehicle||c?.vehicle||'',service:a.service,tracking_link:id?'':v15JobLink(a)});
-   if(!r?.ok)throw Error('Notification non enregistrée');a.arrivalMailState=r.state||'pending';await save(true);
-  }catch(e){if(!quiet)alert('Véhicule arrivé enregistré. Mail de suivi en attente : '+(e?.message||e));}finally{arrivalBusy.delete(a.id)}
+  if(!a||memberMode||!cvNightJobCanNotify(state,a)||!['Véhicule arrivé','En cours'].includes(a.status)||arrivalBusy.has(a.id)||['pending','sending','sent','failed','unknown','cancelled'].includes(a.arrivalMailState))return;
+  const id=a.id;arrivalBusy.add(id);
+  try{
+   if(!syncCfg?.token||!navigator.onLine)throw Error('Réception enregistrée. Le suivi sera envoyé après reconnexion.');
+   await cvNightWithJobLock(id,async()=>{
+    let current=apptBy(id);if(!cvNightJobCanNotify(state,current)||!['Véhicule arrivé','En cours'].includes(current.status))return;
+    if(['pending','sending','sent','failed','unknown','cancelled'].includes(current.arrivalMailState))return;
+    let leadId=trackingLead(current);
+    if(isWebsiteBooking(current)&&!leadId){await loadSiteLeads(true);current=apptBy(id);leadId=trackingLead(current);if(!leadId)throw Error('Réservation en ligne introuvable.')}
+    let l=leadFor(current),client=clientBy(current.clientId),recipient=email(l?.email||client?.email);
+    if(!recipient)throw Error('Adresse e-mail manquante : renseigne-la, puis réessaie l’envoi du suivi.');
+    let linkedId=id;if(leadId){const linked=await syncBookingCore(current);linkedId=linked.apptId}else await cvNightPublishJobCore(id);
+    current=apptBy(id);if(!cvNightJobCanNotify(state,current)||!['Véhicule arrivé','En cours'].includes(current.status))return;
+    l=leadFor(current);client=clientBy(current.clientId);const to=email(l?.email||client?.email);
+    if(!to||to!==recipient)throw Error('Le destinataire a changé pendant la préparation. Vérifie la fiche avant de réessayer.');
+    if(leadId&&trackingLead(current)!==leadId)throw Error('La réservation a changé.');
+    const r=await v15PortalApi('owner_vehicle_arrived',{appt_id:linkedId,lead_id:leadId||null,email:recipient,vehicle:current.vehicle||l?.vehicle||client?.vehicle||'',service:current.service,tracking_link:leadId?'':v15JobLink(current)});
+    const result=cvNightJobQueueState(r);current=apptBy(id);if(!current)return;const groupIds=cvNightJobGroupIds(id);for(const row of state.appts||[])if(groupIds.includes(String(row.id)))row.arrivalMailState=result;await save(true)
+   })
+  }catch(e){if(!quiet)alert('Véhicule arrivé enregistré. Mail de suivi en attente : '+String(e?.message||e))}finally{arrivalBusy.delete(id)}
  }
- async function requestArrival(id,old){const a=apptBy(id);if(!a||memberMode||old==='Véhicule arrivé'||a.status!=='Véhicule arrivé')return;if(!a.arrivalMailRequestedAt){a.arrivalMailRequestedAt=isoNow();await save(true)}await sendArrival(a);}
+ async function requestArrival(id,old){const a=apptBy(id);if(!a||memberMode||old==='Véhicule arrivé'||a.status!=='Véhicule arrivé'||!cvNightJobCanNotify(state,a))return;if(!a.arrivalMailRequestedAt){a.arrivalMailRequestedAt=isoNow();await save(true)}await sendArrival(a)}
  const oldArrivalEdit=saveApptEdit;saveApptEdit=async function(id){const old=apptBy(id)?.status;const ok=await oldArrivalEdit(id);if(ok===false)return false;await requestArrival(id,old);return ok};
  const oldArrivalStatus=saveApptStatus;saveApptStatus=async function(id){const old=apptBy(id)?.status;const ok=await oldArrivalStatus(id);if(ok===false)return false;await requestArrival(id,old);return ok};
- const oldArrivalSync=v15SyncPublishedJobs;v15SyncPublishedJobs=async function(){await oldArrivalSync();if(memberMode||!syncCfg?.token||!navigator.onLine)return;for(const a of (state.appts||[]).filter(a=>a.arrivalMailRequestedAt&&!a.arrivalMailState&&['Véhicule arrivé','En cours'].includes(a.status)).slice(0,10)){await sendArrival(a,true)}};
+ const oldArrivalSync=v15SyncPublishedJobs;v15SyncPublishedJobs=async function(){await oldArrivalSync();if(memberMode||!syncCfg?.token||!navigator.onLine)return;for(const a of (state.appts||[]).filter(a=>cvNightJobCanNotify(state,a)&&a.arrivalMailRequestedAt&&!a.arrivalMailState&&['Véhicule arrivé','En cours'].includes(a.status)).slice(0,10)){await sendArrival(a,true)}};
+
+ function cv19TrackingStatusControls(a,box){
+  if(memberMode||!a||!box?.parentNode)return;
+  const mark=cvNightJobRevocation(state,a.id),pending=mark?.state==='pending'||!!a.portalRevocationPendingAt,revoked=mark?.state==='revoked'||!!a.portalRevokedAt;
+  if(!pending&&!revoked&&cvNightJobTrackingOpen(a.date))return;
+  const bar=document.createElement('div');bar.className='notice';bar.style.marginTop='12px';
+  const title=document.createElement('b'),detail=document.createElement('div');detail.className='sub';
+  title.textContent=revoked?'Suivi et notifications annulés':pending?'Annulation en attente de confirmation':'Suivi expiré';
+  detail.textContent=revoked?'Le lien précédent n’est plus partageable. Les notifications déjà envoyées restent dans l’historique.':pending?'Le partage et les nouveaux envois sont bloqués. Termine l’annulation avant de supprimer la fiche.':'Le lien client est accessible au maximum 30 jours après le rendez-vous.';
+  bar.append(title,detail);
+  if(pending&&!revoked){const retry=document.createElement('button');retry.type='button';retry.className='ghost full';retry.style.marginTop='8px';retry.textContent='Terminer l’annulation';retry.onclick=async()=>{if(retry.disabled)return;const current=apptBy(a.id);if(!current)return;retry.disabled=true;try{await cv19CancelBeforeStatus(current,'Annulé');closeM();render();if(apptBy(a.id))modal('apptEdit',a.id)}catch(err){detail.textContent='Annulation non confirmée : '+String(err?.message||err);retry.disabled=false}};bar.append(retry)}
+  box.after(bar)
+ }
  function arrivalControls(a,box){
   const r=document.createElement('div');r.className='cv19-contactcard';r.style.marginTop='12px';
   r.innerHTML='<h3>Réception du véhicule</h3><p class="sub" data-arrival-state>Le lien de suivi est envoyé lors du passage en « Véhicule arrivé ».</p><div class="cv19-buttons"><button type="button" class="ghost" data-arrival-refresh>Actualiser</button><button type="button" class="ghost" data-arrival-send hidden>Envoyer le suivi</button></div>';box.after(r);
   const label=r.querySelector('[data-arrival-state]'),retry=r.querySelector('[data-arrival-send]');let current=a.arrivalMailState||'not_queued';
-  function draw(){const labels={not_queued:'Le lien de suivi est envoyé lors du passage en « Véhicule arrivé ».',pending:'Mail de réception en attente',sending:'Envoi en cours',sent:'Mail de réception envoyé',failed:'Échec : contacte le client par téléphone.',unknown:'Envoi non confirmé : vérifier avant tout renvoi.',cancelled:'Mail annulé.'};label.textContent=labels[current]||current;retry.hidden=current!=='not_queued'||!['Véhicule arrivé','En cours'].includes(a.status)}
-  async function check(){if(!syncCfg?.token)return;try{const x=await v15PortalApi('owner_vehicle_arrived_status',{appt_id:a.id});current=x.state||'not_queued';draw()}catch(e){}}
-  r.querySelector('[data-arrival-refresh]').onclick=check;retry.onclick=async()=>{if(current!=='not_queued')return;a.arrivalMailRequestedAt=a.arrivalMailRequestedAt||isoNow();await save(true);await sendArrival(a);await check()};draw();check();
+  function draw(){const labels={not_queued:'Le lien de suivi est envoyé lors du passage en « Véhicule arrivé ».',pending:'Mail de réception en attente',sending:'Envoi en cours',sent:'Mail de réception envoyé',failed:'Échec : contacte le client par téléphone.',unknown:'Envoi non confirmé : vérifier avant tout renvoi.',cancelled:'Mail annulé.'};label.textContent=cvNightJobRevocationHold(state,apptBy(a.id))?'Suivi annulé ou annulation en attente : aucun nouveau mail.':labels[current]||current;retry.hidden=current!=='not_queued'||!cvNightJobCanNotify(state,apptBy(a.id))||!['Véhicule arrivé','En cours'].includes(apptBy(a.id)?.status)}
+  async function check(){if(!syncCfg?.token)return;try{const x=await v15PortalApi('owner_vehicle_arrived_status',{appt_id:a.id});current=cvNightJobQueueState(x);draw()}catch(e){}}
+  r.querySelector('[data-arrival-refresh]').onclick=check;retry.onclick=async()=>{const currentAppt=apptBy(a.id);if(current!=='not_queued'||!cvNightJobCanNotify(state,currentAppt))return;currentAppt.arrivalMailRequestedAt=currentAppt.arrivalMailRequestedAt||isoNow();await save(true);await sendArrival(currentAppt);await check()};draw();check();
  }
  function qualityControls(a,row){
   if(memberMode||!a||a.status==='Annulé')return;const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
@@ -339,14 +436,37 @@ const previousLoadCancelled=loadSiteLeads;loadSiteLeads=async function(silent=tr
   detailsEl.append(summaryEl,help,list,status,saveButton);row.querySelector('[data-ready-state]')?.after(detailsEl);update();
  }
  function readyControls(a,box){
- const lead=leadFor(a),c=clientBy(a.clientId),recipient=email(lead?.email||c?.email),row=document.createElement('div');row.className='cv19-contactcard';row.style.marginTop='12px';
+ const lead=leadFor(a),client=clientBy(a.clientId),recipient=email(lead?.email||client?.email),row=document.createElement('div');row.className='cv19-contactcard';row.style.marginTop='12px';
  row.innerHTML='<h3>Fin de la prestation</h3><p class="sub" data-ready-state></p><div class="cv19-buttons"><button type="button" class="primary" data-ready-action>Prêt à récupérer · prévenir par e-mail</button><button type="button" class="ghost" data-ready-refresh>Actualiser</button></div>';
  box.after(row);qualityControls(a,row);const stateLabel=row.querySelector('[data-ready-state]'),button=row.querySelector('[data-ready-action]'),refresh=row.querySelector('[data-ready-refresh]');let busy=false,current=a.readyMailState||'not_queued';
- function draw(){const labels={not_queued:recipient?'Destinataire : '+recipient:'Aucune adresse e-mail renseignée',pending:'Mail en attente d’envoi',sending:'Envoi en cours',sent:'Mail envoyé au client',failed:'Échec de l’envoi : contacte le client par téléphone',unknown:'Envoi non confirmé : vérifier avant tout renvoi',cancelled:'Notification annulée'};stateLabel.textContent=labels[current]||current;button.disabled=busy||!recipient||['Annulé','Livré'].includes(a.status)||current!=='not_queued';button.textContent=current==='sent'?'Client prévenu':'Prêt à récupérer · prévenir par e-mail';refresh.disabled=busy}
- async function check(){if(!syncCfg?.token||busy)return;try{const r=await v15PortalApi('owner_vehicle_ready_status',{appt_id:a.id});current=r.state||'not_queued';draw()}catch(e){if(current==='not_queued')stateLabel.textContent='État de l’envoi à vérifier ; actualise si nécessaire.'}}
- refresh.onclick=check;button.onclick=async()=>{if(busy||current!=='not_queued'||!recipient)return;if(!syncCfg?.token||!navigator.onLine)return alert('Connecte la synchronisation Patron avant de prévenir le client.');const vehicle=a.vehicle||lead?.vehicle||c?.vehicle||'';
- const draft='Destinataire : '+recipient+'\nObjet : Votre véhicule est prêt à être récupéré — Custom Valley\n\nBonjour, la prestation sur votre véhicule est terminée'+(vehicle?' ('+vehicle+')':'')+'. Vous pouvez venir le récupérer à l’atelier, 14 rue Olivier de Serres, 49070 Beaucouzé. Pour organiser votre récupération : 07 81 47 96 93.\n\nMerci de votre confiance. Custom Valley.';if(!confirm(draft+'\n\nEnvoyer cette notification et marquer le véhicule terminé ?'))return;
- busy=true;draw();try{const id=trackingLead(a),r=await v15PortalApi('owner_vehicle_ready',{appt_id:a.id,lead_id:id||null,email:recipient,vehicle,service:a.service,tracking_link:!id&&a.portalToken?v15JobLink(a):''});if(!r?.ok)throw Error('Envoi non confirmé');current=r.state||'pending';a.readyMailState=current;if(['pending','sending','sent'].includes(current)){a.status='Terminé';a.readyMailRequestedAt=a.readyMailRequestedAt||isoNow();addActivity('appt','Véhicule prêt à récupérer',a.vehicle||a.service||'');await save(true);if(id)try{await syncBooking(a)}catch(e){}render();}draw()}catch(e){alert('Notification non enregistrée : '+(e?.message||e))}finally{busy=false;draw();check()}};draw();check();
+ function draw(){const record=apptBy(a.id),labels={not_queued:recipient?'Destinataire : '+recipient:'Aucune adresse e-mail renseignée',pending:'Mail en attente d’envoi',sending:'Envoi en cours',sent:'Mail envoyé au client',failed:'Échec de l’envoi : contacte le client par téléphone',unknown:'Envoi non confirmé : vérifier avant tout renvoi',cancelled:'Notification annulée'};
+  stateLabel.textContent=cvNightJobRevocationHold(state,record)?'Suivi annulé ou annulation en attente : aucun nouveau mail.':labels[current]||current;
+  button.disabled=busy||!recipient||!cvNightJobCanNotify(state,record)||record?.status==='Livré'||current!=='not_queued';button.textContent=current==='sent'?'Client prévenu':'Prêt à récupérer · prévenir par e-mail';refresh.disabled=busy
+ }
+ async function check(){if(!syncCfg?.token||busy||!row.isConnected)return;try{const r=await v15PortalApi('owner_vehicle_ready_status',{appt_id:a.id});current=cvNightJobQueueState(r);draw()}catch(e){if(current==='not_queued')stateLabel.textContent='État de l’envoi à vérifier ; actualise si nécessaire.'}}
+ refresh.onclick=check;
+ button.onclick=async()=>{
+  if(busy||current!=='not_queued'||!recipient)return;
+  if(!syncCfg?.token||!navigator.onLine)return alert('Connecte la synchronisation Patron avant de prévenir le client.');
+  const before=apptBy(a.id);if(!cvNightJobCanNotify(state,before)||before.status==='Livré')return alert('Ce rendez-vous ne peut plus être notifié.');
+  const l=leadFor(before),cl=clientBy(before.clientId),to=email(l?.email||cl?.email);if(to!==recipient)return alert('Le destinataire a changé : rouvre la fiche et vérifie l’adresse.');
+  const vehicle=before.vehicle||l?.vehicle||cl?.vehicle||'',service=before.service;
+  const draft='Destinataire : '+recipient+'\nObjet : Votre véhicule est prêt à être récupéré — Custom Valley\n\nBonjour, la prestation sur votre véhicule est terminée'+(vehicle?' ('+vehicle+')':'')+'. Vous pouvez venir le récupérer à l’atelier, 14 rue Olivier de Serres, 49070 Beaucouzé. Pour organiser votre récupération : 07 81 47 96 93.\n\nMerci de votre confiance. Custom Valley.';
+  if(!confirm(draft+'\n\nEnvoyer cette notification et marquer le véhicule terminé ?'))return;
+  busy=true;draw();
+  try{await cvNightWithJobLock(a.id,async()=>{
+   let record=apptBy(a.id);if(!cvNightJobCanNotify(state,record)||record.status==='Livré')throw Error('Le rendez-vous a été annulé ou modifié.');
+   let leadId=trackingLead(record);if(isWebsiteBooking(record)&&!leadId){await loadSiteLeads(true);record=apptBy(a.id);leadId=trackingLead(record);if(!leadId)throw Error('Réservation en ligne introuvable.')}
+   const latestLead=leadFor(record),latestClient=clientBy(record.clientId);
+   if(!cvNightJobCanNotify(state,record)||email(latestLead?.email||latestClient?.email)!==recipient||(record.vehicle||latestLead?.vehicle||latestClient?.vehicle||'')!==vehicle||record.service!==service)throw Error('La fiche a changé. Vérifie le destinataire et la prestation avant un nouvel envoi.');
+   const manualLink=!leadId&&cvNightManualToken(record.portalToken)&&record.portalPublishedAt&&!record.portalPendingToken&&!cvNightManualJobIssue(state,record)?v15JobLink(record):'';
+   const r=await v15PortalApi('owner_vehicle_ready',{appt_id:record.id,lead_id:leadId||null,email:recipient,vehicle,service:record.service,tracking_link:manualLink});
+   current=cvNightJobQueueState(r);record=apptBy(a.id);if(!record)return;const groupIds=cvNightJobGroupIds(record.id);for(const member of state.appts||[])if(groupIds.includes(String(member.id)))member.readyMailState=current;
+   if(['pending','sending','sent'].includes(current)&&cvNightJobCanNotify(state,record)){for(const member of state.appts||[])if(groupIds.includes(String(member.id))&&cvNightJobCanNotify(state,member)){member.status='Terminé';member.readyMailRequestedAt=member.readyMailRequestedAt||isoNow()}addActivity('appt','Véhicule prêt à récupérer',record.vehicle||record.service||'');await save(true);if(leadId)try{await syncBookingCore(record)}catch(e){}render()}
+   else await save(true);draw()
+  })}catch(e){alert('Notification non enregistrée : '+String(e?.message||e))}
+  finally{busy=false;draw();check()}
+ };draw();check();
  }
 
  // Owner-only booking inbox; the existing appointment remains the source of truth.

@@ -239,8 +239,8 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 .sheet .cv19-quality-line select{width:100%;min-width:0;font-size:13px;padding:8px;border-radius:8px;color:var(--cv-ink);border-color:#8e7c9e;background:#fff}
 @media(max-width:729px){.sheet .cv19-quality-line select{font-size:16px;min-height:44px}}@media(max-width:350px){.sheet .cv19-quality-line{grid-template-columns:1fr}}
 </style><link rel="stylesheet" href="crm-v19.css?v=1">
-<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=18"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=3"></script><script src="cv-night-planning.js?v=4"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=3"></script><script src="cv-night-finance.js?v=6"></script>
-<script src="cv-night-security.js?v=4"></script>
+<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=19"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=3"></script><script src="cv-night-planning.js?v=4"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=3"></script><script src="cv-night-finance.js?v=6"></script>
+<script src="cv-night-security.js?v=5"></script>
 <script src="cv-night-backup.js?v=1"></script>
 </head>
 <body class="cv181-loading">
@@ -292,7 +292,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 <div id="mb" class="sheetbg hide" onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
 <script>
 
-let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 03h42';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 03h56';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const localDateKey=(value=new Date())=>{let d=value instanceof Date?value:new Date(value);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},todayKey=()=>localDateKey(),monthKey=()=>todayKey().slice(0,7),isoNow=()=>new Date().toISOString(),fmtDate=x=>new Date(x).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}),fmtDT=x=>new Date(x).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[c]));
 function blank(){return{version:VERSION,createdAt:isoNow(),clients:[],appts:[],stock:[],stockMovements:[],payments:[],expenses:[],quotes:[],prospects:[],services:defaultServices(),activity:[],reminders:[],alertLog:[],settings:{monthlyGoal:7000,autoLockMin:0,company:'Custom Valley',legalName:'',legalForm:'',capital:'',rcs:'',website:'customvalley.fr',phone:'0781479693',email:'contact@customvalley.fr',instagram:'@customvalley.fr',lastBackup:null,notifications:true,apptReminderHours:24,secondReminderHours:2,smartAssistant:true,laborRate:50,materialMarkup:25,defaultDepositPercent:0,quoteValidity:30,address:'',siret:'',vatMode:'unknown',vatRate:0,vatNote:'',paymentTerms:'Solde à la livraison du véhicule.',voiceReplies:true,voiceName:'',voiceRate:.94,lastQuoteNumber:0}}}
 function defaultServices(){return[
@@ -690,7 +690,7 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 const baseBlankV14=blank;
 blank=function(){let s=baseBlankV14();s.employees=[];s.tasks=[];s.syncMeta={tombstones:{},settingsUpdatedAt:isoNow()};return s};
 const baseMigrateV14=migrate;
-migrate=function(s){s=baseMigrateV14(s);s.employees??=[];s.tasks??=[];s.syncMeta??={};s.syncMeta.tombstones??={};s.syncMeta.settingsUpdatedAt??=s.updatedAt||s.createdAt||isoNow();s.syncMeta.employeeEventIds??=[];for(const c of CV_SYNC_COLLECTIONS)s.syncMeta.tombstones[c]??={};s.version=VERSION;return s};
+migrate=function(s){s=baseMigrateV14(s);s.employees??=[];s.tasks??=[];s.syncMeta??={};s.syncMeta.tombstones??={};s.syncMeta.settingsUpdatedAt??=s.updatedAt||s.createdAt||isoNow();s.syncMeta.employeeEventIds??=[];for(const c of CV_SYNC_COLLECTIONS)s.syncMeta.tombstones[c]??={};s.version=VERSION;return cvNightApplyJobRevocations(s)};
 function loadSyncCfg(){try{syncCfg=JSON.parse(localStorage.getItem(CV_SYNC_CFG)||'null')}catch(e){syncCfg=null}if(syncCfg&&!syncCfg.deviceId)syncCfg.deviceId=uid();return syncCfg}
 function storeSyncCfg(){if(syncCfg)localStorage.setItem(CV_SYNC_CFG,JSON.stringify(syncCfg));else localStorage.removeItem(CV_SYNC_CFG)}
 function defaultDeviceName(){let u=navigator.userAgent||'';if(/iPhone/i.test(u))return'iPhone Custom Valley';if(/iPad/i.test(u))return'iPad Custom Valley';if(/Windows/i.test(u))return'PC Windows Custom Valley';if(/Mac/i.test(u))return'Mac Custom Valley';return'Appareil Custom Valley'}
@@ -708,7 +708,7 @@ function ensureSyncMeta(s){s.syncMeta??={};s.syncMeta.tombstones??={};for(const 
 function initialiseRecordStamps(s){ensureSyncMeta(s);let t=s.updatedAt||s.createdAt||isoNow();for(const c of CV_SYNC_COLLECTIONS)for(const r of (s[c]||[]))if(r&&typeof r==='object'&&r.id&&!r._updatedAt)r._updatedAt=r.updatedAt||r.createdAt||t;s.syncMeta.settingsUpdatedAt??=t}
 function stampLocalChanges(){if(syncApplying||!state)return;ensureSyncMeta(state);let now=isoNow(),prev=lastSnapshot||{};for(const c of CV_SYNC_COLLECTIONS){let pa=Array.isArray(prev[c])?prev[c]:[],ca=Array.isArray(state[c])?state[c]:[],pm=new Map(pa.filter(x=>x&&x.id).map(x=>[x.id,x])),cm=new Map(ca.filter(x=>x&&x.id).map(x=>[x.id,x]));for(const r of ca){if(!r||!r.id)continue;let p=pm.get(r.id);if(!p||cleanRecord(r)!==cleanRecord(p)){r._updatedAt=now;delete state.syncMeta.tombstones[c][r.id]}else if(!r._updatedAt&&p._updatedAt)r._updatedAt=p._updatedAt}for(const p of pa){if(p?.id&&!cm.has(p.id))state.syncMeta.tombstones[c][p.id]=now}}let ps=prev.settings||{},cs=state.settings||{};if(JSON.stringify(ps)!==JSON.stringify(cs))state.syncMeta.settingsUpdatedAt=now}
 function mergeTombs(a,b){let out={};for(const c of CV_SYNC_COLLECTIONS){out[c]={};for(const src of [a?.[c]||{},b?.[c]||{}])for(const [id,ts] of Object.entries(src)){let old=out[c][id];if(!old||Date.parse(ts)>Date.parse(old))out[c][id]=ts}}return out}
-function mergeStates(local,remote){local=migrate(clone(local));remote=migrate(clone(remote));initialiseRecordStamps(local);initialiseRecordStamps(remote);let out=blank(),tombs=mergeTombs(local.syncMeta?.tombstones,remote.syncMeta?.tombstones);out.createdAt=[local.createdAt,remote.createdAt].filter(Boolean).sort()[0]||isoNow();out.updatedAt=[local.updatedAt,remote.updatedAt].filter(Boolean).sort().slice(-1)[0]||isoNow();for(const c of CV_SYNC_COLLECTIONS){let lm=new Map((local[c]||[]).filter(x=>x&&x.id).map(x=>[x.id,x])),rm=new Map((remote[c]||[]).filter(x=>x&&x.id).map(x=>[x.id,x])),ids=new Set([...lm.keys(),...rm.keys()]),arr=[];for(const id of ids){let l=lm.get(id),r=rm.get(id),pick=!l?r:!r?l:(recordTS(l,local.updatedAt)>=recordTS(r,remote.updatedAt)?l:r),pts=recordTS(pick,pick?._updatedAt),del=Date.parse(tombs[c]?.[id]||0)||0;if(pick&&pts>=del)arr.push(clone(pick))}out[c]=arr}out.alertLog=[...new Set([...(local.alertLog||[]),...(remote.alertLog||[])])].slice(-300);let lset=Date.parse(local.syncMeta?.settingsUpdatedAt||local.updatedAt||0)||0,rset=Date.parse(remote.syncMeta?.settingsUpdatedAt||remote.updatedAt||0)||0;out.settings=clone(lset>=rset?local.settings:remote.settings);out.settings.lastQuoteNumber=Math.max(+local.settings?.lastQuoteNumber||0,+remote.settings?.lastQuoteNumber||0,+out.settings.lastQuoteNumber||0);out.syncMeta={tombstones:tombs,settingsUpdatedAt:lset>=rset?(local.syncMeta?.settingsUpdatedAt||local.updatedAt):(remote.syncMeta?.settingsUpdatedAt||remote.updatedAt)};Object.assign(out.syncMeta,cvNightEmployeeMeta(local,remote));out.version=VERSION;return migrate(out)}
+function mergeStates(local,remote){local=migrate(clone(local));remote=migrate(clone(remote));initialiseRecordStamps(local);initialiseRecordStamps(remote);let out=blank(),tombs=mergeTombs(local.syncMeta?.tombstones,remote.syncMeta?.tombstones);out.createdAt=[local.createdAt,remote.createdAt].filter(Boolean).sort()[0]||isoNow();out.updatedAt=[local.updatedAt,remote.updatedAt].filter(Boolean).sort().slice(-1)[0]||isoNow();for(const c of CV_SYNC_COLLECTIONS){let lm=new Map((local[c]||[]).filter(x=>x&&x.id).map(x=>[x.id,x])),rm=new Map((remote[c]||[]).filter(x=>x&&x.id).map(x=>[x.id,x])),ids=new Set([...lm.keys(),...rm.keys()]),arr=[];for(const id of ids){let l=lm.get(id),r=rm.get(id),pick=!l?r:!r?l:(recordTS(l,local.updatedAt)>=recordTS(r,remote.updatedAt)?l:r),pts=recordTS(pick,pick?._updatedAt),del=Date.parse(tombs[c]?.[id]||0)||0;if(pick&&pts>=del)arr.push(clone(pick))}out[c]=arr}out.alertLog=[...new Set([...(local.alertLog||[]),...(remote.alertLog||[])])].slice(-300);let lset=Date.parse(local.syncMeta?.settingsUpdatedAt||local.updatedAt||0)||0,rset=Date.parse(remote.syncMeta?.settingsUpdatedAt||remote.updatedAt||0)||0;out.settings=clone(lset>=rset?local.settings:remote.settings);out.settings.lastQuoteNumber=Math.max(+local.settings?.lastQuoteNumber||0,+remote.settings?.lastQuoteNumber||0,+out.settings.lastQuoteNumber||0);out.syncMeta={tombstones:tombs,settingsUpdatedAt:lset>=rset?(local.syncMeta?.settingsUpdatedAt||local.updatedAt):(remote.syncMeta?.settingsUpdatedAt||remote.updatedAt)};Object.assign(out.syncMeta,cvNightEmployeeMeta(local,remote),{jobRevocations:cvNightJobRevocationMerge(local,remote)});cvNightApplyJobRevocations(out);out.version=VERSION;return migrate(out)}
 function dataCount(s=state){return (s.clients?.length||0)+(s.appts?.length||0)+(s.payments?.length||0)+(s.expenses?.length||0)+(s.quotes?.length||0)+(s.prospects?.length||0)+(s.stock?.length||0)}
 function syncStateLabel(){if(syncBusy)return{txt:'🔄 Synchro…',cls:'busy'};if(syncLastError)return{txt:'⚠️ Sync',cls:'err'};if(syncCfg?.token)return{txt:'☁️ Synchronisé',cls:'ok'};return{txt:'☁️ Non liée',cls:''}}
 function updateSyncPill(){let el=document.getElementById('syncPill');if(!el)return;let x=syncStateLabel();el.textContent=x.txt;el.style.borderColor=x.cls==='ok'?'#28543b':x.cls==='err'?'#6a2934':x.cls==='busy'?'#66521f':''}
@@ -1067,9 +1067,78 @@ async function v15PullQuoteUpdates(silent=true){
 
 function v15JobPayload(a){let c=clientBy(a.clientId);return{clientName:c?.name||'',vehicle:a.vehicle||c?.vehicle||'',service:a.service||'',date:a.date,status:a.status||'Confirmé',clientNote:String(a.clientNote||'').trim().slice(0,1000),company:{name:'Custom Valley',phone:state.settings.phone||'0781479693',email:'customvalley1@gmail.com'},reviewUrl:cvNightGoogleReviewUrl(state.settings.googleReviewUrl)||''}}
 function v15JobLink(a){return `${CV_PUBLIC_SITE}/suivi.html?t=${encodeURIComponent(a.portalToken||'')}`}
-async function v15PublishJob(id,silent=false){let a=apptBy(id);if(!a)return false;if(!syncCfg?.token){if(!silent)alert('Active la synchronisation Patron avant de créer un suivi client.');return false}if(!a.portalToken)a.portalToken=randUrl(32);try{await v15PortalApi('owner_job_upsert',{appt_id:a.id,job_token:a.portalToken,payload:v15JobPayload(a),status:a.status||'Confirmé'});a.portalPublishedAt=isoNow();await save(true);v15SchedulePublicSync();return true}catch(e){if(!silent)alert('Suivi client impossible : '+(e?.message||e));return false}}
-async function v15ShareJob(id){let a=apptBy(id);if(!a)return;if(!await v15PublishJob(id,false))return;let c=clientBy(a.clientId),url=v15JobLink(a),text=`Bonjour${c?.name?' '+c.name:''}, vous pouvez suivre votre véhicule chez Custom Valley ici : ${url}`;try{if(navigator.share)await navigator.share({title:'Suivi véhicule — Custom Valley',text,url});else{await navigator.clipboard.writeText(text);alert('Lien de suivi copié ✅')}}catch(e){}}
-async function v15SyncPublishedJobs(){if(!syncCfg?.token||!navigator.onLine)return;for(let a of (state.appts||[]).filter(x=>x.portalToken&&x.status!=='Annulé')){try{await v15PortalApi('owner_job_upsert',{appt_id:a.id,job_token:a.portalToken,payload:v15JobPayload(a),status:a.status||'Confirmé'})}catch(e){}}}
+const cvNightJobLocks=new Map(),cvNightJobCache=new Map(),cvNightJobRetryAt=new Map();
+function cvNightJobGroupIds(id){return cvNightAppointmentDeleteIds(state,id).map(String).sort()}
+async function cvNightWithJobLock(id,work,wait=false){
+ const ids=cvNightJobGroupIds(id);if(!ids.length)throw Error('Rendez-vous introuvable.');
+ while(ids.some(key=>cvNightJobLocks.has(key))){
+  if(!wait)throw Error('Une opération de suivi est déjà en cours.');
+  await Promise.all([...new Set(ids.map(key=>cvNightJobLocks.get(key)).filter(Boolean))])
+ }
+ let release;const gate=new Promise(resolve=>release=resolve);for(const key of ids)cvNightJobLocks.set(key,gate);
+ try{return await work(ids)}finally{for(const key of ids)if(cvNightJobLocks.get(key)===gate)cvNightJobLocks.delete(key);release()}
+}
+async function cvNightPublishJobCore(id){
+ let a=apptBy(id);if(memberMode||!syncCfg?.token||!navigator.onLine)throw Error('Connecte la synchronisation Patron.');
+ let issue=cvNightManualJobIssue(state,a);if(issue)throw Error(issue);
+ let token=a.portalPendingToken||a.portalToken||'';
+ if(!a.portalToken||a.portalPendingToken||!a.portalPublishedAt){
+  token=token||randUrl(32);
+  if(!a.portalPendingToken){a.portalPendingToken=token;a.portalTrackingDate=a.portalTrackingDate||a.date;await save(true)}
+  if(!await syncNow(true))throw Error('Lien préparé : synchronisation propriétaire à confirmer.');
+  a=apptBy(id);issue=cvNightManualJobIssue(state,a);if(issue)throw Error(issue);
+  if(a.portalPendingToken!==token&&a.portalToken!==token)throw Error('Le suivi a été modifié sur un autre appareil. Aucun lien remplacé.');
+ }
+ const payload=v15JobPayload(a),fingerprint=JSON.stringify([token,payload]);
+ if(a.portalToken===token&&a.portalPublishedAt&&!a.portalPendingToken&&cvNightJobCache.get(String(id))===fingerprint)return true;
+ const r=await v15PortalApi('owner_job_upsert',{appt_id:id,job_token:token,payload,status:a.status||'Confirmé'});
+ if(r?.ok!==true||r.status!==(payload.status||'Confirmé'))throw Error('Publication du suivi non confirmée.');
+ a=apptBy(id);issue=cvNightManualJobIssue(state,a);if(issue)throw Error(issue);
+ if(a.portalPendingToken!==token&&a.portalToken!==token)throw Error('Le suivi a changé pendant la publication.');
+ if(a.portalToken!==token||!a.portalPublishedAt||a.portalPendingToken||a.portalTrackingDate!==payload.date){
+  const before=clone(a);a.portalToken=token;a.portalPublishedAt=a.portalPublishedAt||r.updated_at||isoNow();a.portalTrackingDate=payload.date;delete a.portalPendingToken;
+  try{await save(true)}catch(err){const current=apptBy(id);if(current===a){for(const k of Object.keys(a))delete a[k];Object.assign(a,before)}throw err}
+ }
+ cvNightJobCache.set(String(id),fingerprint);return true
+}
+async function v15PublishJob(id,silent=false){
+ try{return await cvNightWithJobLock(id,()=>cvNightPublishJobCore(id))}catch(e){if(!silent)alert('Suivi client indisponible : '+String(e?.message||e));return false}
+}
+async function v15ShareJob(id){
+ if(!await v15PublishJob(id,false))return;
+ const a=apptBy(id);if(cvNightManualJobIssue(state,a)||!cvNightManualToken(a.portalToken)||!a.portalPublishedAt)return alert('Lien de suivi non confirmé.');
+ const c=clientBy(a.clientId),url=v15JobLink(a),message='Bonjour'+(c?.name?' '+c.name:'')+', vous pouvez suivre votre véhicule chez Custom Valley ici : '+url;
+ try{if(navigator.share)await navigator.share({title:'Suivi véhicule — Custom Valley',text:message,url});else{await navigator.clipboard.writeText(message);alert('Lien de suivi copié ✅')}}catch(e){}
+}
+async function cvNightRevokeJobGroup(id,leadId='',silent=false){
+ if(memberMode||!syncCfg?.token||!navigator.onLine)throw Error('Connecte la synchronisation Patron avant d’annuler le suivi.');
+ return cvNightWithJobLock(id,async ids=>{
+  let rows=(state.appts||[]).filter(a=>ids.includes(String(a.id)));if(!rows.length)throw Error('Rendez-vous introuvable.');
+  if(rows.some(cvNightJobIsSite)&&!leadId)throw Error('Un rendez-vous du site doit être annulé via sa réservation en ligne.');
+  if(!rows.some(cvNightJobIsSite)&&leadId)throw Error('Réservation en ligne incohérente.');
+  if(rows.every(a=>cvNightJobRevocation(state,a.id)?.state==='revoked')){cvNightApplyJobRevocations(state);return true}
+  const prior=clone(state.syncMeta?.jobRevocations||{}),beforeRows=rows.map(a=>[a,clone(a)]),at=isoNow();
+  for(const a of rows){cvNightJobMark(state,a.id,{state:'pending',at});cvNightJobCache.delete(String(a.id))}
+  try{await save(true)}catch(err){state.syncMeta.jobRevocations=prior;for(const [a,before] of beforeRows)if(apptBy(a.id)===a){for(const k of Object.keys(a))delete a[k];Object.assign(a,before)}throw err}
+  if(!await syncNow(true))throw Error('Annulation préparée mais synchronisation non confirmée. Réessaie l’annulation ; aucun lien ne sera partagé entre-temps.');
+  rows=(state.appts||[]).filter(a=>ids.includes(String(a.id)));
+  if(!rows.length||rows.some(a=>!cvNightJobRevocationHold(state,a)))throw Error('Dossier modifié pendant la synchronisation. Réessaie avant de supprimer.');
+  if(leadId){const r=await v15PortalApi('owner_booking_revoke',{lead_id:leadId,appt_id:id});if(r?.ok!==true)throw Error('Annulation de la réservation non confirmée.')}
+  else for(const row of rows){const r=await v15PortalApi('owner_job_revoke',{appt_id:row.id});if(r?.ok!==true)throw Error('Révocation du suivi non confirmée.')}
+  const marks=[];
+  for(const row of rows){const arrival=cvNightJobQueueAfterRevoke(await v15PortalApi('owner_vehicle_arrived_status',{appt_id:row.id})),ready=cvNightJobQueueAfterRevoke(await v15PortalApi('owner_vehicle_ready_status',{appt_id:row.id}));marks.push([row.id,{state:'revoked',at:isoNow(),arrival,ready}])}
+  for(const [rowId,mark] of marks)cvNightJobMark(state,rowId,mark);
+  await save(true);return true
+ },true)
+}
+async function v15SyncPublishedJobs(){
+ if(memberMode||!syncCfg?.token||!navigator.onLine)return;
+ const ids=(state.appts||[]).filter(a=>!cvNightJobIsSite(a)&&(a.portalToken||a.portalPendingToken||a.status==='Annulé'&&cvNightJobHasArtifacts(a)&&!a.portalRevokedAt)).map(a=>a.id);
+ for(const id of ids){const a=apptBy(id);if(!a)continue;
+  if(a.status==='Annulé'&&!a.portalRevokedAt){if(cvNightJobLocks.has(String(id))||(cvNightJobRetryAt.get(String(id))||0)>Date.now())continue;cvNightJobRetryAt.set(String(id),Date.now()+60000);try{await cvNightRevokeJobGroup(id,'',true)}catch(e){}continue}
+  if(!cvNightManualJobIssue(state,a))await v15PublishJob(id,true)
+ }
+}
 
 function v15AddReviewReminder(a,oldStatus){if(!a||oldStatus==='Livré'||a.status!=='Livré'||!cvNightGoogleReviewUrl(state.settings.googleReviewUrl))return false;let key=`review:${a.id}`,exists=(state.reminders||[]).some(r=>r.key===key);if(exists)return false;state.reminders.push({id:uid(),key,title:'Demander un avis client',note:`${clientBy(a.clientId)?.name||a.vehicle||a.service} · prestation livrée`,at:new Date(Date.now()+3600000).toISOString(),type:'avis',linkedId:a.id,done:false,auto:true});return true}
 async function v15RequestReview(id){let a=apptBy(id),c=clientBy(a?.clientId);if(!a)return;const review=cvNightGoogleReviewUrl(state.settings.googleReviewUrl);if(!review)return alert('Ajoute un lien Google Avis HTTPS valide dans Plus → Site connecté → Réglages.');let text=`Bonjour${c?.name?' '+c.name:''}, merci d’avoir fait confiance à Custom Valley. Si vous êtes satisfait, vous pouvez nous laisser un avis ici : ${review}`;try{if(navigator.share)await navigator.share({title:'Avis Custom Valley',text});else{await navigator.clipboard.writeText(text);alert('Message d’avis copié ✅')}}catch(e){}}
@@ -1157,15 +1226,15 @@ addService=async function(){let name=svname.value.trim();if(!name)return alert('
 const v15BaseDeleteQuote=deleteQuote;
 deleteQuote=async function(id){return v15BaseDeleteQuote(id)};
 const v15BaseDeleteAppt=deleteAppt;
-deleteAppt=async function(id){let a=apptBy(id);const result=await v15BaseDeleteAppt(id);if(a?.portalToken&&!apptBy(id)&&syncCfg?.token){try{await v15PortalApi('owner_job_revoke',{appt_id:id})}catch(e){}}return result};
+deleteAppt=async function(id){return v15BaseDeleteAppt(id)};
 
 const v15BaseSave=save;
 save=async function(noRender=false){ensureV15State();await v15BaseSave(noRender);v15SchedulePublicSync();setTimeout(()=>{v15SyncPublishedJobs();v15PullQuoteUpdates(true)},1000)};
 
 const v15BaseSaveApptStatus=saveApptStatus;
-saveApptStatus=async function(id){let a=apptBy(id),old=a?.status;await v15BaseSaveApptStatus(id);a=apptBy(id);let reviewAdded=v15AddReviewReminder(a,old);if(a?.portalToken)await v15PublishJob(id,true);else if(reviewAdded)await save(true)};
+saveApptStatus=async function(id){let a=apptBy(id),old=a?.status;const ok=await v15BaseSaveApptStatus(id);if(ok===false)return false;a=apptBy(id);let reviewAdded=v15AddReviewReminder(a,old);if(a?.portalToken&&!cvNightJobIsSite(a)&&cvNightJobCanNotify(state,a))await v15PublishJob(id,true);else if(reviewAdded)await save(true);return true};
 const v15BaseSaveApptEdit=saveApptEdit;
-saveApptEdit=async function(id){let a=apptBy(id),old=a?.status;const ok=await v15BaseSaveApptEdit(id);if(ok===false)return false;a=apptBy(id);let reviewAdded=v15AddReviewReminder(a,old);if(a?.portalToken)await v15PublishJob(id,true);else if(reviewAdded)await save(true);return true};
+saveApptEdit=async function(id){let a=apptBy(id),old=a?.status;const ok=await v15BaseSaveApptEdit(id);if(ok===false)return false;a=apptBy(id);let reviewAdded=v15AddReviewReminder(a,old);if(a?.portalToken&&!cvNightJobIsSite(a)&&cvNightJobCanNotify(state,a))await v15PublishJob(id,true);else if(reviewAdded)await save(true);return true};
 
 quoteToAppt=function(id){
  const q=(state.quotes||[]).find(x=>String(x.id)===String(id));if(!q)return alert('Devis introuvable.');
@@ -1648,7 +1717,7 @@ function safeSettings(){return selectedFields(state.settings,['company','legalNa
 function cvNightEmployeeProjection(source,e,r,data){
  const meta=['id','createdAt','updatedAt','_updatedAt'],pick=(collection,items,extra=[])=>items.map(x=>selectedFields(x,[...meta,...permittedFields(collection,r),...extra]));
  const scoped=r.planning?(source.appts||[]).filter(a=>r.allPlanning||a.employeeId===e.id):[],clientIds=new Set(scoped.map(a=>a.clientId));
- data.appts=pick('appts',scoped,['siteSubmissionId','siteLeadId','clientNote',...(r.quotes?['quoteId']:[])]);data.appts.forEach((a,i)=>{const original=scoped[i];if(original.portalToken||original.readyMailState||original.arrivalMailState||original.arrivalMailRequestedAt)a.cvOwnerOnlyCancellation=true});
+ data.appts=pick('appts',scoped,['siteSubmissionId','siteLeadId','clientNote',...(r.quotes?['quoteId']:[])]);data.appts.forEach((a,i)=>{const original=scoped[i];if(cvNightJobHasArtifacts(original))a.cvOwnerOnlyCancellation=true;if(original.portalRevocationPendingAt||original.portalRevokedAt)a.cvOwnerTrackingHold=true});
  const clients=(source.clients||[]).filter(c=>r.contacts||clientIds.has(c.id));
  data.clients=r.contacts?pick('clients',clients):clients.map(c=>selectedFields(c,['id','name','vehicle','plate']));
  data.tasks=(source.tasks||[]).filter(t=>r.allPlanning||t.employeeId===e.id).map(t=>selectedFields(t,[...meta,'title','employeeId','due','done','priority']));
@@ -1674,13 +1743,13 @@ async function roleSave(id){let name=roleName.value.trim();if(!name)return alert
 const originalTeamRender=renderEmployeeMore;
 renderEmployeeMore=function(){originalTeamRender();moreTitle.textContent='Équipe & interfaces';moreAdd.textContent='+ Membre';moreAdd.onclick=()=>roleSheet();moreBody.querySelectorAll('.notice,.syncgood').forEach(n=>n.remove());moreBody.insertAdjacentHTML('afterbegin','<div class="card"><b>La même application, adaptée aux droits</b><div class="sub">Cofondateur : tableau de bord de gestion. Technicien : atelier. Lecture seule : consultation. Chaque profil conserve un accès personnel révocable.</div></div>');for(let e of state.employees){let b=moreBody.querySelector(`button[onclick="deleteEmployee('${e.id}')"]`);b?.insertAdjacentHTML('beforebegin',`<button class="mini" onclick="roleSheet('${e.id}')">Profil & interface</button>`)}moreBody.insertAdjacentHTML('beforeend','<div class="notice"><b>Synchronisation équipe</b><div class="sub">Les actions des membres sont mises en attente puis appliquées lorsque ton application propriétaire est ouverte et connectée. Ouvre cette nouvelle version sur ton appareil et sur ceux des membres.</div></div>')};
 // Le relais ne déchiffre pas les opérations. Le propriétaire contrôle à nouveau les droits actuels.
-function cvNightOnlineAppointment(a){return !!(a&&(a.siteLeadId||a.siteSubmissionId||String(a.id||'').startsWith('site-rdv-')||a.siteBookingDetails?._booking_status==='confirmed'))}
+function cvNightOnlineAppointment(a){return !!(a&&(a.siteLeadId||a.siteSubmissionId||String(a.id||'').startsWith('site-rdv-')||['confirmed','cancelled'].includes(a.siteBookingDetails?._booking_status)))}
 function cvNightEmployeeBookingBlock(a,operation,proposed){
  if(!a)return '';
- const web=cvNightOnlineAppointment(a),tracked=web||!!(a.portalToken||a.readyMailState||a.arrivalMailState||a.arrivalMailRequestedAt||a.cvOwnerOnlyCancellation);
+ const web=cvNightOnlineAppointment(a),tracked=web||cvNightJobHasArtifacts(a);
  if(operation==='delete'&&tracked)return 'Supprime ce rendez-vous depuis l’espace Patron pour annuler son suivi et ses rappels.';
+ if(tracked&&(proposed?.status==='Annulé'&&a.status!=='Annulé'||a.status==='Annulé'&&proposed?.status&&proposed.status!=='Annulé'||a.portalRevocationPendingAt||a.portalRevokedAt||a.cvOwnerTrackingHold))return 'Annulation ou réactivation d’un rendez-vous suivi : utilise l’espace Patron pour synchroniser les rappels.';
  if(!web)return '';
- if(proposed?.status==='Annulé'&&a.status!=='Annulé'||a.status==='Annulé'&&proposed?.status&&proposed.status!=='Annulé')return 'Annulation ou réactivation d’un rendez-vous du site : utilise l’espace Patron pour synchroniser les rappels.';
  if(proposed?.date!==undefined&&Date.parse(proposed.date)!==Date.parse(a.date)||proposed?.service!==undefined&&proposed.service!==a.service||proposed?.duration!==undefined&&Number(proposed.duration)!==Number(a.duration))return 'Déplace le rendez-vous du site depuis l’espace Patron pour garder le planning et les rappels synchronisés.';
  return '';
 }

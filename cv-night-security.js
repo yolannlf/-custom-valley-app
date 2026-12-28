@@ -158,3 +158,52 @@ function cvNightMediaUrl(value){
  try{const u=new URL(safe);return u.hostname==='vqzplasmuvajenirpbrj.supabase.co'&&!u.port&&!u.hash&&u.pathname.startsWith('/storage/v1/object/sign/cv-job-media/')&&u.searchParams.getAll('token').length===1&&!!u.searchParams.get('token')?safe:''}catch{return''}
 }
 function cvNightMediaOptions(kind,share,publish){if(!['avant','apres'].includes(kind)||typeof share!=='boolean'||typeof publish!=='boolean')return null;return{kind,share_client:share,publish_gallery:publish}}
+
+/* Revocation is a durable owner-side tombstone, not merely a display status. */
+function cvNightJobHasArtifacts(a){return !!(a&&(a.portalToken||a.portalPendingToken||a.portalPublishedAt||a.portalRevokedAt||a.portalRevocationPendingAt||a.readyMailState||a.readyMailRequestedAt||a.arrivalMailState||a.arrivalMailRequestedAt||a.cvOwnerOnlyCancellation))}
+function cvNightJobIsSite(a){return !!(a&&(a.siteLeadId||a.siteSubmissionId||String(a.id||'').startsWith('site-rdv-')||['confirmed','cancelled'].includes(a.siteBookingDetails?._booking_status)))}
+function cvNightManualToken(t){return cvNightPortalToken(t)&&!t.startsWith('rdv_')}
+function cvNightJobTrackingOpen(date,now=Date.now()){const d=Date.parse(date);return Number.isFinite(d)&&d+30*86400000-now>1000}
+function cvNightJobRevocation(snapshot,id){const records=snapshot?.syncMeta?.jobRevocations||{};return cvNightEmployeeId(id)&&Object.hasOwn(records,String(id))?records[String(id)]:null}
+function cvNightJobRevocationHold(snapshot,a){return !!(a&&(a.portalRevokedAt||a.portalRevocationPendingAt||cvNightJobRevocation(snapshot,a.id)))}
+function cvNightJobCanNotify(snapshot,a){return !!(a&&a.status!=='Annulé'&&!cvNightJobRevocationHold(snapshot,a))}
+function cvNightManualJobIssue(snapshot,a,now=Date.now()){
+ if(!a)return 'Rendez-vous introuvable.';
+ if(cvNightJobIsSite(a))return 'Ce rendez-vous possède son propre suivi automatique du site.';
+ if(!cvNightJobCanNotify(snapshot,a))return 'Suivi annulé ou révocation en attente : aucun lien ne peut être partagé.';
+ if(!cvNightJobTrackingOpen(a.date,now))return 'Le suivi de ce rendez-vous est expiré (30 jours maximum).';
+ if((a.portalToken||a.portalPendingToken)&&a.portalTrackingDate&&!cvNightJobTrackingOpen(a.portalTrackingDate,now))return 'L’ancien lien a expiré. Crée un nouveau rendez-vous pour un nouveau suivi.';
+ if(a.portalToken&&!cvNightManualToken(a.portalToken)||a.portalPendingToken&&!cvNightManualToken(a.portalPendingToken))return 'Lien de suivi incohérent : vérifie le dossier.';
+ return ''
+}
+function cvNightJobQueueState(r){if(r?.ok!==true||!['not_queued','pending','sending','sent','failed','unknown','cancelled'].includes(r.state))throw Error('État des notifications non confirmé.');return r.state}
+function cvNightJobQueueAfterRevoke(r){const value=cvNightJobQueueState(r);if(['pending','sending'].includes(value))throw Error('Une notification est encore en cours : réessaie l’annulation avant toute suppression.');return value}
+function cvNightJobRevocationMerge(local,remote){
+ const result=Object.create(null);
+ for(const snap of [local,remote])for(const [id,m] of Object.entries(snap?.syncMeta?.jobRevocations||{})){
+  if(!cvNightEmployeeId(id)||!['pending','revoked'].includes(m?.state)||!Number.isFinite(Date.parse(m.at)))continue;
+  const previous=result[id],rank=m.state==='revoked'?2:1,priorRank=previous?.state==='revoked'?2:previous?1:0;
+  if(!previous||rank>priorRank||rank===priorRank&&Date.parse(m.at)>Date.parse(previous.at)){
+   const row={state:m.state,at:m.at};for(const k of ['arrival','ready'])if(['not_queued','sent','failed','unknown','cancelled'].includes(m[k]))row[k]=m[k];result[id]=row
+  }
+ }
+ return Object.fromEntries(Object.entries(result).sort(([a],[b])=>a.localeCompare(b)))
+}
+function cvNightApplyJobRevocation(a,m){
+ if(!a||!m)return;
+ if(m.state==='revoked'){
+  a.status='Annulé';a.portalRevokedAt=m.at;delete a.portalRevocationPendingAt;delete a.portalToken;delete a.portalPendingToken;delete a.portalTrackingDate;
+  if(a.siteBookingDetails)a.siteBookingDetails={...a.siteBookingDetails,_booking_status:'cancelled'};
+  for(const [k,type] of [['arrivalMailState','arrival'],['readyMailState','ready']]){
+   const remote=m[type];if(remote&&remote!=='not_queued')a[k]=remote;else if(a[k]&&['pending','sending','not_queued'].includes(a[k]))a[k]='cancelled';
+  }
+ }else if(m.state==='pending')a.portalRevocationPendingAt=m.at;
+}
+function cvNightApplyJobRevocations(snapshot){for(const a of snapshot?.appts||[]){const mark=cvNightJobRevocation(snapshot,a?.id);if(mark)cvNightApplyJobRevocation(a,mark)}return snapshot}
+function cvNightJobMark(snapshot,id,mark){
+ if(!cvNightEmployeeId(id))throw Error('Identifiant du rendez-vous invalide.');
+ snapshot.syncMeta??={};snapshot.syncMeta.jobRevocations??={};const before=cvNightJobRevocation(snapshot,id);
+ if(before?.state==='revoked'&&mark.state!=='revoked'){for(const a of snapshot.appts||[])if(String(a.id)===String(id))cvNightApplyJobRevocation(a,before);return before;}
+ snapshot.syncMeta.jobRevocations[String(id)]={...mark};
+ for(const a of snapshot.appts||[])if(String(a.id)===String(id))cvNightApplyJobRevocation(a,mark);return mark
+}
