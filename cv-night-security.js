@@ -111,3 +111,42 @@ function cvNightEmployeeMeta(local,remote){
  return{employeeEventIds:[...ids.values()].slice(-5000),memberResults:Object.fromEntries([...receipts].map(([e,r])=>[e,[...r.values()].slice(-1000)]))}
 }
 function cvNightEmployeeAccessReady(e){return !!(e?.accessToken&&e?.accessKey&&!e.accessRevoked&&!e.accessPendingToken&&!e.accessPendingKey)}
+
+/* External receipts are not estimates: keep the exact provider value and a stable identity. */
+function cvNightPortalToken(t){return typeof t==='string'&&/^[A-Za-z0-9_-]{24,600}$/.test(t)}
+function cvNightPortalAmount(v){if(typeof v!=='number'||!Number.isFinite(v)||v<=0||!Number.isSafeInteger(Math.round(v*100))||Math.abs(v*100-Math.round(v*100))>1e-6)return null;return Math.round(v*100)/100}
+function cvNightQuoteRemotePlan(snapshot,q,remote){
+ const patch={},issues=[],terminal=['Accepté','Refusé','Acompte payé'],allowed=['Brouillon','Envoyé','Accepté','Refusé','Acompte payé','Expiré'];let payment=null;
+ if(!remote||String(remote.quote_id)!==String(q.id)||!allowed.includes(remote.status))return{patch,payment,issue:'Réponse du devis en ligne incohérente.'};
+ const p=remote.payload||{},accept=p.acceptance,refuse=p.refusal,paid=p.payment;
+ const acceptValid=!!(accept&&typeof accept.name==='string'&&accept.name.trim()&&Number.isFinite(Date.parse(accept.acceptedAt))&&accept.signature);
+ const refuseValid=!!(refuse&&Number.isFinite(Date.parse(refuse.at)));
+ let status=remote.status;
+ if(status==='Accepté'&&!acceptValid){issues.push('Accord client incomplet : vérifie le document en ligne.');status=q.status}
+ if(status==='Refusé'&&!refuseValid){issues.push('Refus client non daté : vérifie le document en ligne.');status=q.status}
+ if(status==='Acompte payé'){
+  const amount=cvNightPortalAmount(paid?.amountTotal),session=paid?.sessionId;if(!acceptValid&&!q.clientAcceptance)issues.push('Accord signé absent du reçu en ligne : vérifie le devis.');
+  if(paid?.provider!=='stripe'||typeof session!=='string'||!/^cs_live_[A-Za-z0-9_]{5,280}$/.test(session)||amount===null||!Number.isFinite(Date.parse(paid?.paidAt))){
+   issues.push(typeof session==='string'&&session.startsWith('cs_test_')?'Paiement Stripe de test : aucun encaissement réel créé.':'Acompte annoncé sans reçu Stripe complet : aucun montant créé.');status=q.status;
+  }else{
+   const existing=(snapshot.payments||[]).filter(x=>x.portalSessionId===session);
+   if(existing.length){if(existing.length!==1||String(existing[0].quoteId)!==String(q.id)||cvNightPortalAmount(Number(existing[0].amount))!==amount)issues.push('Reçu Stripe déjà présent mais incohérent : vérifie les règlements.');else if(!existing[0].apptId&&(snapshot.appts||[]).some(a=>String(a.quoteId||'')===String(q.id)))issues.push('Acompte enregistré sur le devis : rattachement au rendez-vous à vérifier.')}
+   else{
+    const groups=cvNightFinanceBookingGroups(snapshot.appts||[]).filter(g=>g.members.some(a=>String(a.quoteId||'')===String(q.id)));
+    let apptId='';
+    if(groups.length===1&&!groups[0].conflict&&!groups[0].allCancelled&&(!q.clientId||!groups[0].a.clientId||String(q.clientId)===String(groups[0].a.clientId))&&cvNightFinancePaymentAllowed(snapshot,groups[0].a.id,'Acompte',amount,null))apptId=groups[0].a.id;
+    else if(groups.length)issues.push('Acompte enregistré sur le devis : rattachement au rendez-vous à vérifier.');
+    payment={id:'cv-stripe-'+session,apptId,quoteId:q.id,amount,type:'Acompte',method:'Stripe',date:paid.paidAt,note:'Acompte en ligne '+String(q.number||''),portalSessionId:session};
+    if(cvNightPortalAmount(Number(q.depositAmount))!==amount)issues.push('Acompte Stripe différent du montant prévu : montant réellement payé conservé.');
+   }
+  }
+ }
+ if(terminal.includes(q.status)&&status!==q.status&&!(q.status==='Accepté'&&status==='Acompte payé')){if(terminal.includes(status))issues.push('Statuts client contradictoires : le statut enregistré est conservé.');status=q.status}
+ if(status==='Brouillon'&&q.status!=='Brouillon')status=q.status;
+ if(q.clientAcceptance&&['Brouillon','Envoyé','Expiré','Refusé'].includes(status))status=q.status;
+ if(status!==q.status&&allowed.includes(status)){patch.status=status;patch.portalUpdatedAt=remote.updated_at||''}
+ if(acceptValid&&!q.clientAcceptance)patch.clientAcceptance={name:accept.name.trim().slice(0,160),acceptedAt:accept.acceptedAt,signatureCaptured:true};
+ else if(acceptValid&&q.clientAcceptance&&(q.clientAcceptance.name!==accept.name.trim()||q.clientAcceptance.acceptedAt!==accept.acceptedAt))issues.push('Accord signé différent du reçu déjà enregistré : accord initial conservé.');
+ if(refuseValid&&!q.clientRefusalAt&&!q.clientAcceptance)patch.clientRefusalAt=refuse.at;
+ return{patch,payment,issue:issues.join(' ')}
+}

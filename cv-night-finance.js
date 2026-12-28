@@ -19,9 +19,9 @@ function cvNightAppointmentDeleteBlock(snapshot,id){
 }
 function cvNightQuoteDeleteBlock(snapshot,id){
  const q=(snapshot?.quotes||[]).find(x=>String(x.id)===String(id));if(!q)return '';
- if(q.clientAcceptance||['Accepté','Payé'].includes(q.status))return 'Ce devis a été accepté. Conserve-le dans l’historique.';
+ if(q.clientAcceptance||['Accepté','Payé','Acompte payé'].includes(q.status))return 'Ce devis a été accepté. Conserve-le dans l’historique.';
  if((snapshot?.payments||[]).some(p=>String(p.quoteId||'')===String(id))||(snapshot?.appts||[]).some(a=>String(a.quoteId||'')===String(id)))return 'Ce devis est lié à un rendez-vous ou à un règlement. Conserve son historique.';
- if(q.portalToken||q.portalPublishedAt||q.publishedAt)return 'Ce devis possède un lien client publié. Conserve-le dans l’historique plutôt que de supprimer une éventuelle acceptation en ligne.';
+ if(q.portalToken||q.portalPendingToken||q.portalPublishedAt||q.publishedAt)return 'Ce devis possède un lien client publié. Conserve-le dans l’historique plutôt que de supprimer une éventuelle acceptation en ligne.';
  return '';
 }
 
