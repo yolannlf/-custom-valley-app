@@ -1,0 +1,83 @@
+/* Custom Valley — safe links and input validation, no automatic changes to stored settings. */
+function cvNightHttpsUrl(value){
+ const raw=String(value??'').trim();if(!raw)return'';
+ if(!/^https:\/\//i.test(raw)||/[\s\\\u0000-\u001f\u007f-\u009f]/.test(raw)||raw.length>2048||raw.slice(8).split(/[/?#]/)[0].includes('@'))return null;
+ try{const u=new URL(raw);if(u.protocol!=='https:'||!u.hostname||u.username||u.password)return null;return raw}catch{return null}
+}
+function cvNightWebsite(value){
+ const raw=String(value??'').trim();if(!raw)return'';
+ if(/[?#]/.test(raw))return null;
+ if(/^https:\/\//i.test(raw))return cvNightHttpsUrl(raw);
+ if(/^[a-z][a-z0-9+.-]*:|^\/|@/i.test(raw))return null;
+ const safe=cvNightHttpsUrl('https://'+raw);if(!safe)return null;
+ try{const u=new URL(safe);return u.hostname.includes('.')?raw:null}catch{return null}
+}
+function cvNightGoogleReviewUrl(value){
+ const safe=cvNightHttpsUrl(value);if(!safe)return safe;
+ const hosts=['g.page','maps.app.goo.gl','goo.gl','share.google','google.com','www.google.com','maps.google.com','search.google.com','google.fr','www.google.fr','maps.google.fr','search.google.fr'];
+ try{const u=new URL(safe);return !u.port&&hosts.includes(u.hostname.toLowerCase())?safe:null}catch{return null}
+}
+function cvNightGoogleOAuthUrl(value,callback){
+ const safe=cvNightHttpsUrl(value);if(!safe)return null;
+ try{const u=new URL(safe),p=u.searchParams;if(u.hostname!=='accounts.google.com'||u.port||u.pathname!=='/o/oauth2/v2/auth')return null;
+  for(const key of ['state','redirect_uri','response_type','client_id'])if(p.getAll(key).length!==1)return null;
+  return p.get('redirect_uri')===callback&&p.get('response_type')==='code'&&/^[A-Za-z0-9_-]{20,512}$/.test(p.get('state')||'')&&!!p.get('client_id')?safe:null
+ }catch{return null}
+}
+function cvNightAppReturn(locationLike){
+ const origin=String(locationLike?.origin||''),pathname=String(locationLike?.pathname||'');
+ if(!/^https:\/\//i.test(origin)||!pathname.startsWith('/')||/[\r\n]/.test(pathname))return 'https://yolannlf.github.io/-custom-valley-app/';
+ return origin+pathname;
+}
+function cvNightQuoteReturn(locationLike){return encodeURIComponent(cvNightAppReturn(locationLike)).replace(/'/g,'%27')}
+function cvNightSettingsDecimal(value,min,max=Number.MAX_SAFE_INTEGER/100){
+ const raw=String(value??'').trim();if(!raw||!/^(?:\d+(?:[.,]\d{0,2})?|[.,]\d{1,2})$/.test(raw))return null;
+ const n=Number(raw.replace(',','.'));return Number.isFinite(n)&&n>=min&&n<=max&&Number.isSafeInteger(Math.round(n*100))?n:null
+}
+function cvNightSettingsInteger(value,min,max){
+ const raw=String(value??'').trim();if(!/^\d+$/.test(raw))return null;const n=Number(raw);return Number.isSafeInteger(n)&&n>=min&&n<=max?n:null
+}
+function cvNightSettingsInput(f,prior={}){
+ const fail=reason=>({ok:false,reason}),text=v=>String(v??'').trim(),goal=cvNightSettingsDecimal(f.monthlyGoal,0),labor=cvNightSettingsDecimal(f.laborRate,.01),markup=cvNightSettingsDecimal(f.materialMarkup,0),validity=cvNightSettingsInteger(f.quoteValidity,1,3650),mode=text(f.vatMode);
+ if(goal===null)return fail('Objectif mensuel : renseigne un montant positif ou nul, au centime près.');
+ if(labor===null)return fail('Taux horaire : renseigne un montant strictement positif, au centime près.');
+ if(markup===null)return fail('Marge matière : renseigne un pourcentage positif ou nul.');
+ if(validity===null)return fail('Validité du devis : renseigne un nombre entier de jours (1 à 3 650).');
+ if(!['unknown','franchise','tva20','custom'].includes(mode))return fail('Choisis explicitement le régime de TVA.');
+ const rate=mode==='custom'?cvNightSettingsDecimal(f.vatRate,0,100):mode==='tva20'?20:mode==='franchise'?0:prior.vatRate??0;
+ if(mode==='custom'&&rate===null)return fail('Renseigne le taux de TVA choisi, entre 0 et 100 %.');
+ const siret=text(f.siret).replace(/\s/g,'');if(siret&&!/^\d{14}$/.test(siret))return fail('Le SIRET doit contenir 14 chiffres, ou rester vide en attendant confirmation.');
+ const website=cvNightWebsite(f.website);if(website===null)return fail('Le site doit être une adresse web HTTPS valide ou un nom de domaine, sans paramètres ni fragment.');
+ const voiceRate=Number(f.voiceRate);if(![.88,.94,1].includes(voiceRate))return fail('Choisis un débit de parole proposé.');
+ return{ok:true,values:{monthlyGoal:goal,laborRate:labor,materialMarkup:markup,quoteValidity:validity,legalName:text(f.legalName),legalForm:text(f.legalForm),capital:text(f.capital),address:text(f.address),siret,rcs:text(f.rcs),website,vatMode:mode,vatRate:rate,vatNote:mode==='franchise'?'TVA non applicable — article 293 B du CGI':mode==='tva20'?'TVA 20 %':mode==='custom'?'TVA '+String(rate).replace('.',',')+' %':prior.vatNote||'',paymentTerms:text(f.paymentTerms),voiceName:text(f.voiceName),voiceRate}}
+}
+function cvNightStrictDate(value){
+ const v=String(value??'');if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;
+ const d=new Date(v+'T12:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v
+}
+function cvNightSiteSettingsInput(f){
+ const fail=reason=>({ok:false,reason});
+ const days=Array.isArray(f.days)?[...new Set(f.days.map(v=>cvNightSettingsInteger(v,0,6)))]:[];
+ if(!days.length||days.includes(null))return fail('Choisis au moins un jour ouvert valide.');
+ const lead=cvNightSettingsInteger(f.lead,0,2880),horizon=cvNightSettingsInteger(f.horizon,7,120);
+ if(lead===null)return fail('Délai avant rendez-vous : nombre entier de 0 à 2 880 heures.');
+ if(horizon===null)return fail('Nombre de jours proposés : entier entre 7 et 120.');
+ const raw=Array.isArray(f.closed)?f.closed:String(f.closed??'').split(/[,;\n]/),closed=[...new Set(raw.map(x=>String(x).trim()).filter(Boolean))].sort();
+ if(closed.some(x=>!cvNightStrictDate(x)))return fail('Une date de fermeture est invalide. Utilise AAAA-MM-JJ (ex. 2027-01-01).');
+ const review=cvNightGoogleReviewUrl(f.review),payment=cvNightHttpsUrl(f.payment);
+ if(review===null)return fail('Lien avis : utilise une adresse HTTPS Google officielle (g.page, Google Maps ou Google).');
+ if(payment===null)return fail('Lien de paiement : adresse HTTPS valide, sans identifiant ni mot de passe dans le lien.');
+ return{ok:true,values:{bookingStart:'09:30',bookingEnd:'18:30',bookingSlotMinutes:300,bookingMinLeadHours:lead,bookingDays:days.sort((a,b)=>a-b),bookingHorizonDays:horizon,bookingClosedDates:closed,googleReviewUrl:review,paymentLink:payment}}
+}
+function cvNightPublicBookingConfig(settings,appointments,now=Date.now()){
+ const days=settings.bookingDays==null?[1,2,3,4,5,6]:Array.isArray(settings.bookingDays)?settings.bookingDays:[],lead=cvNightSettingsInteger(settings.bookingMinLeadHours??12,0,2880),horizon=cvNightSettingsInteger(settings.bookingHorizonDays??45,7,120),closed=settings.bookingClosedDates==null?[]:Array.isArray(settings.bookingClosedDates)?settings.bookingClosedDates:null;
+ if(lead===null||horizon===null||!days.length||days.some(d=>cvNightSettingsInteger(d,0,6)===null)||!closed||closed.some(d=>!cvNightStrictDate(d)))throw Error('Réglages de disponibilité à vérifier avant publication.');
+ const blocked=[],seen=new Set(),startRange=now-86400000,endRange=now+(horizon+2)*86400000;
+ for(const a of appointments||[]){if(a?.status==='Annulé')continue;const start=Date.parse(a?.date);if(!Number.isFinite(start)){if(!['Terminé','Livré'].includes(a?.status))throw Error('Un rendez-vous actif a une date invalide : vérifie le planning avant publication.');continue}
+  if(start<startRange||start>endRange)continue;
+  const duration=a.duration===undefined||a.duration===null||a.duration===''?2:Number(a.duration),end=start+duration*3600000;
+  if(!Number.isFinite(duration)||duration<=0||!Number.isFinite(new Date(end).getTime()))throw Error('Une durée de rendez-vous est invalide : vérifie le planning avant publication.');
+  const key=start+':'+end;if(!seen.has(key)){seen.add(key);blocked.push({start:new Date(start).toISOString(),end:new Date(end).toISOString()})}
+ }
+ return{enabled:settings.bookingEnabled!==false,timezone:'Europe/Paris',days:[...new Set(days.map(Number))].sort((a,b)=>a-b),start:'09:30',end:'18:30',slotMinutes:300,minLeadHours:lead,horizonDays:horizon,closedDates:[...new Set(closed)].sort(),blocked}
+}
