@@ -303,7 +303,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 <div id="mb" class="sheetbg hide" onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
 <script>
 
-let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 04h28';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 04h34';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const localDateKey=(value=new Date())=>{let d=value instanceof Date?value:new Date(value);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},todayKey=()=>localDateKey(),monthKey=()=>todayKey().slice(0,7),isoNow=()=>new Date().toISOString(),fmtDate=x=>new Date(x).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}),fmtDT=x=>new Date(x).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[c]));
 function blank(){return{version:VERSION,createdAt:isoNow(),clients:[],appts:[],stock:[],stockMovements:[],payments:[],expenses:[],quotes:[],prospects:[],services:defaultServices(),activity:[],reminders:[],alertLog:[],settings:{monthlyGoal:7000,autoLockMin:0,company:'Custom Valley',legalName:'',legalForm:'',capital:'',rcs:'',website:'customvalley.fr',phone:'0781479693',email:'contact@customvalley.fr',instagram:'@customvalley.fr',lastBackup:null,notifications:true,apptReminderHours:24,secondReminderHours:2,smartAssistant:true,laborRate:50,materialMarkup:25,defaultDepositPercent:0,quoteValidity:30,address:'',siret:'',vatMode:'unknown',vatRate:0,vatNote:'',paymentTerms:'Solde à la livraison du véhicule.',voiceReplies:true,voiceName:'',voiceRate:.94,lastQuoteNumber:0}}}
 function defaultServices(){return[
@@ -993,10 +993,44 @@ function ensureV15State(){
 function v15LocalISO(date){let d=new Date(date),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`}
 function v15PublicCatalog(){return (state.services||[]).filter(s=>s.active!==false).map(s=>({key:s.publicKey||v15ServiceKey(s.name),name:s.name,category:s.category||'Autre',price:s.price==null?null:+s.price,quoteOnly:!!s.quoteOnly,duration:+s.duration||v15DefaultDuration(s.name)}))}
 function v15PublicBooking(){return cvNightPublicBookingConfig(state.settings,state.appts,Date.now())}
-async function v15PushPublicState(silent=true){
-  if(v15PublicBusy||!syncCfg?.token||!navigator.onLine||state.settings.siteAutoSync===false)return false;v15PublicBusy=true;
-  try{let r=await siteLeadApi('owner_public_state_push',{catalog:v15PublicCatalog(),booking:v15PublicBooking(),contact:{phone:state.settings.phone||'0781479693',email:'customvalley1@gmail.com',website:cvNightWebsite(state.settings.website)||'customvalley.fr',instagram:state.settings.instagram||'@customvalley.fr'}});if(r?.ok!==true)throw Error('Publication non confirmée.');state.siteMeta.lastPublicSync=r.updated_at||isoNow();state.siteMeta.lastPublicError='';await putRaw(state);if(activeMore==='siteconnect')renderMore();return true}catch(e){state.siteMeta.lastPublicError=String(e?.message||e);if(!silent)alert('Connexion au site : '+state.siteMeta.lastPublicError);return false}finally{v15PublicBusy=false}}
-function v15SchedulePublicSync(){clearTimeout(v15PublicTimer);v15PublicTimer=setTimeout(()=>v15PushPublicState(true),900)}
+function cvNightOwnerNetworkReady(){return !memberMode&&Boolean(syncCfg?.token)&&navigator.onLine}
+let cvNightPublicReceipt=null,cvNightPublicDirty=false;
+async function v15PushPublicState(silent=true,skipUnchanged=false){
+ if(!cvNightOwnerNetworkReady()||!state?.settings||state.settings.siteAutoSync===false)return false;
+ if(v15PublicBusy){cvNightPublicDirty=true;return false}v15PublicBusy=true;
+ const token=syncCfg.token;
+ try{
+  const payload={catalog:v15PublicCatalog(),booking:v15PublicBooking(),contact:{phone:state.settings.phone||'0781479693',email:'customvalley1@gmail.com',website:cvNightWebsite(state.settings.website)||'customvalley.fr',instagram:state.settings.instagram||'@customvalley.fr'}};
+  const fingerprint=JSON.stringify(payload);
+  if(silent&&skipUnchanged&&!state.siteMeta?.lastPublicError&&cvNightPublicReceipt?.token===token&&cvNightPublicReceipt.fingerprint===fingerprint&&Date.now()-cvNightPublicReceipt.at<15000)return true;
+  const r=await siteLeadApi('owner_public_state_push',payload);
+  if(!cvNightOwnerNetworkReady()||syncCfg.token!==token)return false;
+  if(r?.ok!==true)throw Error('Publication non confirmée.');
+  state.siteMeta.lastPublicSync=r.updated_at||isoNow();state.siteMeta.lastPublicError='';await putRaw(state);
+  cvNightPublicReceipt={token,fingerprint,at:Date.now()};
+  if(activeMore==='siteconnect')renderMore();return true
+ }catch(e){if(!cvNightOwnerNetworkReady()||syncCfg.token!==token)return false;cvNightPublicReceipt=null;state.siteMeta.lastPublicError=String(e?.message||e);if(!silent)alert('Connexion au site : '+state.siteMeta.lastPublicError);return false}
+ finally{v15PublicBusy=false;if(cvNightPublicDirty){cvNightPublicDirty=false;v15SchedulePublicSync()}}
+}
+function v15SchedulePublicSync(){clearTimeout(v15PublicTimer);v15PublicTimer=null;if(!cvNightOwnerNetworkReady()||state?.settings?.siteAutoSync===false)return;v15PublicTimer=setTimeout(()=>{v15PublicTimer=null;void v15PushPublicState(true,true)},900)}
+
+/* Coalesce work triggered by local saves, network recovery and foreground refresh. */
+function cvNightCreateSyncScheduler(ready,work,delay=1000,setTimer=setTimeout,clearTimer=clearTimeout){
+ let timer=null,busy=false,pending=false;
+ function request(){
+  if(!ready()){if(timer!==null){clearTimer(timer);timer=null}pending=false;return false}
+  pending=true;if(busy||timer!==null)return true;
+  timer=setTimer(run,delay);return true
+ }
+ async function run(){
+  timer=null;if(busy)return;if(!ready()){pending=false;return}busy=true;pending=false;
+  try{await work()}catch(_){}
+  finally{busy=false;if(pending)request()}
+ }
+ return{request}
+}
+const cvNightSyncExtras=cvNightCreateSyncScheduler(()=>cvNightOwnerNetworkReady(),()=>Promise.allSettled([Promise.resolve().then(()=>cvNightOwnerNetworkReady()&&v15SyncPublishedJobs()),Promise.resolve().then(()=>cvNightOwnerNetworkReady()&&v15PullQuoteUpdates(true))]));
+function cvNightRefreshOnline(){if(!cvNightOwnerNetworkReady())return;void v15PushPublicState(true);cvNightSyncExtras.request()}
 
 async function v15PortalApi(action,extra={}){let owner=action.startsWith('owner_');if(owner&&!syncCfg?.token)throw new Error('Active d’abord la synchronisation Patron.');let ctrl=new AbortController(),to=setTimeout(()=>ctrl.abort(),20000);try{let r=await fetch(CV_PORTAL_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action,...(owner?{owner_token:syncCfg.token}:{})}),signal:ctrl.signal});let j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||j.error||('HTTP '+r.status));return j}finally{clearTimeout(to)}}
 function v15QuotePublicPayload(q){let recommended=+q.recommendedTotal||+q.total||0,total=+q.total||0,promo=Math.max(0,+q.promotionAmount||recommended-total);return{number:q.number,clientName:q.clientName||'',email:q.clientEmail||'',vehicle:q.vehicle||'',service:q.service||'',details:q.details||'',lines:quoteDisplayLines(q).filter(x=>!x.promo).map(x=>({label:x.label,detail:x.detail||'',qty:x.qty??1,unit:x.unit||'forfait',amount:+x.amount||0})),recommendedTotal:recommended,promotionAmount:promo,total,depositAmount:+q.depositAmount||0,date:q.date,validUntil:q.validUntil,notes:q.notes||'',company:{name:state.settings.company||'Custom Valley',phone:state.settings.phone||'0781479693',email:'customvalley1@gmail.com',website:cvNightWebsite(state.settings.website)||'customvalley.fr'},manualPaymentUrl:cvNightHttpsUrl(state.settings.paymentLink)||''}}
@@ -1075,7 +1109,7 @@ async function v15CancelQuotePreparation(id){
 async function v15ShareQuote(id){if(!await v15PublishQuote(id,false))return;const q=state.quotes.find(x=>x.id===id);if(!q||!cvNightPortalToken(q.portalToken))return;const url=v15QuoteLink(q),message='Bonjour'+(q.clientName?' '+q.clientName:'')+', voici votre devis '+q.number+' Custom Valley : '+url;try{if(navigator.share)await navigator.share({title:'Devis '+q.number+' — Custom Valley',text:message,url});else{await navigator.clipboard.writeText(message);alert('Lien du devis copié ✅')}}catch(e){}}
 async function v15CopyQuoteLink(id){if(!await v15PublishQuote(id,false))return;const q=state.quotes.find(x=>x.id===id);if(!q||!cvNightPortalToken(q.portalToken))return;try{await navigator.clipboard.writeText(v15QuoteLink(q));alert('Lien client copié ✅')}catch(e){prompt('Copie ce lien :',v15QuoteLink(q))}}
 async function v15PullQuoteUpdates(silent=true){
- if(v15PortalBusy||!syncCfg?.token||!navigator.onLine)return;v15PortalBusy=true;
+ if(v15PortalBusy||!cvNightOwnerNetworkReady())return;v15PortalBusy=true;
  try{const r=await v15PortalApi('owner_quote_updates');if(r?.ok!==true||!Array.isArray(r.quotes))throw Error('Réponse en ligne non confirmée.');let changed=false;
   for(const remote of r.quotes){const q=state.quotes.find(x=>String(x.id)===String(remote.quote_id));if(!q)continue;const plan=cvNightQuoteRemotePlan(state,q,remote);
    if(Object.keys(plan.patch).length){const old=q.status;Object.assign(q,plan.patch);changed=true;if(q.status!==old)addActivity('quote','Réponse client au devis',q.number+' → '+q.status)}
@@ -1256,7 +1290,7 @@ const v15BaseDeleteAppt=deleteAppt;
 deleteAppt=async function(id){return v15BaseDeleteAppt(id)};
 
 const v15BaseSave=save;
-save=async function(noRender=false){ensureV15State();await v15BaseSave(noRender);v15SchedulePublicSync();setTimeout(()=>{v15SyncPublishedJobs();v15PullQuoteUpdates(true)},1000)};
+save=async function(noRender=false){ensureV15State();await v15BaseSave(noRender);v15SchedulePublicSync();cvNightSyncExtras.request()};
 
 const v15BaseSaveApptStatus=saveApptStatus;
 saveApptStatus=async function(id){let a=apptBy(id),old=a?.status;const ok=await v15BaseSaveApptStatus(id);if(ok===false)return false;a=apptBy(id);let reviewAdded=v15AddReviewReminder(a,old);if(a?.portalToken&&!cvNightJobIsSite(a)&&cvNightJobCanNotify(state,a))await v15PublishJob(id,true);else if(reviewAdded)await save(true);return true};
@@ -1292,7 +1326,7 @@ const v15BaseEnableNotifications=enableNotifications;
 enableNotifications=async function(){try{await v15EnablePush()}catch(e){return v15BaseEnableNotifications()}};
 
 const v15BaseBoot=boot;
-boot=async function(){await v15BaseBoot();let changed=ensureV15State();if(changed)await putRaw(state);document.querySelector('.top .tiny')&&(document.querySelector('.top .tiny').textContent='V15.0 · Site connecté · Patron');v15InjectMenu();render();await v15RegisterServiceWorker();setTimeout(()=>{v15PushPublicState(true);v15PullQuoteUpdates(true);v15SyncPublishedJobs()},1200);setInterval(()=>{if(!document.hidden&&syncCfg?.token){v15PushPublicState(true);v15PullQuoteUpdates(true);v15SyncPublishedJobs()}},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&syncCfg?.token){v15PushPublicState(true);v15PullQuoteUpdates(true);v15SyncPublishedJobs()}})};
+boot=async function(){await v15BaseBoot();let changed=ensureV15State();if(changed)await putRaw(state);document.querySelector('.top .tiny')&&(document.querySelector('.top .tiny').textContent='V15.0 · Site connecté · Patron');v15InjectMenu();render();await v15RegisterServiceWorker();setTimeout(cvNightRefreshOnline,1200);setInterval(()=>{if(!document.hidden)cvNightRefreshOnline()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)cvNightRefreshOnline()});window.addEventListener('online',cvNightRefreshOnline)};
 
 
 // ===== V16.0 MARKETING IA + GMAIL =====

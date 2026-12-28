@@ -535,3 +535,43 @@ const pparse=get('cvNightReorderParse'),pdecimal=get('cvNightReorderDecimal');as
 console.log('PASS : quantité de réapprovisionnement à 8 décimales sans arrondi binaire, même à la limite exacte.');
 
 assert.equal(get('cvNightStockCostCents')('5.55',30000000),167);assert.equal(get('cvNightStockCostCents')('5,55',30000000),167);assert.equal(get('cvNightStockCostCents')('0x20',100000000),null);assert.equal(get('cvNightStockCostCents')('0.01',1),0);console.log('PASS : coûts estimés à l’arrondi exact au centime, sans erreur flottante ni valeur non décimale.');
+
+async function testCoalescedSync(){
+ const start=html.indexOf('function cvNightCreateSyncScheduler('),end=html.indexOf('const cvNightSyncExtras=',start);
+ const create=new Function(html.slice(start,end)+';return cvNightCreateSyncScheduler')();
+ let ready=true,timers=new Map(),seq=0,calls=0,resolve,reject;
+ const scheduler=create(()=>ready,()=>{calls++;return new Promise((a,b)=>{resolve=a;reject=b})},1000,fn=>{timers.set(++seq,fn);return seq},id=>timers.delete(id));
+ const fire=()=>{const [id,fn]=timers.entries().next().value;timers.delete(id);return fn()};
+ for(let i=0;i<50;i++)scheduler.request();assert.equal(timers.size,1);
+ let run=fire();assert.equal(calls,1);for(let i=0;i<100;i++)scheduler.request();assert.equal(timers.size,0);
+ resolve();await run;assert.equal(timers.size,1);run=fire();assert.equal(calls,2);scheduler.request();reject(Error('test'));await run;
+ assert.equal(timers.size,1);ready=false;assert.equal(scheduler.request(),false);assert.equal(timers.size,0);
+ ready=true;scheduler.request();run=fire();assert.equal(calls,3);ready=false;resolve();await run;assert.equal(timers.size,0);
+ ready=true;scheduler.request();run=fire();assert.equal(calls,4);resolve();await run;assert.equal(timers.size,0);
+ console.log('PASS : sauvegardes rapides et synchros regroupées, aucune concurrence, dernier changement conservé, reprise après erreur et hors ligne.');
+}
+testCoalescedSync().catch(e=>{console.error(e);process.exitCode=1});
+
+async function testPublicSyncCoalescing(){
+ const start=html.indexOf('function cvNightOwnerNetworkReady('),end=html.indexOf('/* Coalesce work',start);
+ const mock=`let memberMode=false,syncCfg={token:'owner-A'},navigator={onLine:true},state={settings:{siteAutoSync:true,phone:'0000000000'},siteMeta:{}},v15PublicBusy=false,v15PublicTimer=null,activeMore='',calls=[],timers=new Map(),seq=0,clock=1000,Date={now:()=>clock},mode='ok',hold;
+ function setTimeout(fn){timers.set(++seq,fn);return seq}function clearTimeout(id){timers.delete(id)}function v15PublicBooking(){return{blocked:state.blocked||[],start:'09:30'}}function v15PublicCatalog(){return[{name:'Test'}]}function cvNightWebsite(x){return x}function isoNow(){return 'now'}function alert(){}function renderMore(){}async function putRaw(){}
+ async function siteLeadApi(action,payload){calls.push([action,JSON.stringify(payload)]);if(mode==='hold')return new Promise(r=>hold=r);if(mode==='err')throw Error('test');return{ok:true}}
+ `;
+ const run=new Function(mock+html.slice(start,end)+`;return async function(){
+ const ok=()=>v15PushPublicState(true,true);if(!await ok()||calls.length!==1)throw Error('initial');
+ if(!await ok()||calls.length!==1)throw Error('identical request');
+ clock+=15001;if(!await ok()||calls.length!==2)throw Error('heartbeat');
+ if(!await v15PushPublicState(false)||calls.length!==3)throw Error('explicit');
+ state.blocked=[{start:'changed'}];if(!await ok()||calls.length!==4)throw Error('availability');
+ mode='err';state.blocked=[];if(await ok()||!state.siteMeta.lastPublicError)throw Error('failed');
+ mode='ok';if(!await ok()||calls.length!==6||state.siteMeta.lastPublicError)throw Error('retry');
+ syncCfg.token='owner-B';if(!await ok()||calls.length!==7)throw Error('workspace token');
+ memberMode=true;if(await ok()||calls.length!==7)throw Error('member');
+ memberMode=false;mode='hold';const p=v15PushPublicState(false);state.blocked=[{start:'next'}];if(await ok())throw Error('must defer');
+ mode='ok';hold({ok:true});await p;if(timers.size!==1)throw Error('latest config not scheduled');
+ const [id,fn]=timers.entries().next().value;timers.delete(id);fn();await Promise.resolve();await Promise.resolve();if(calls.length!==9||!calls[8][1].includes('next'))throw Error('latest not sent');
+ navigator.onLine=false;v15SchedulePublicSync();if(timers.size!==0)throw Error('offline scheduled');return true}`)();
+ assert.equal(await run(),true);console.log('PASS : disponibilité inchangée dédupliquée 15 s, publication explicite conservée, dernier changement et reprise après erreur hors données réelles.');
+}
+testPublicSyncCoalescing().catch(e=>{console.error(e);process.exitCode=1});
