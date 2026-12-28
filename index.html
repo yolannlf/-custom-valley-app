@@ -238,8 +238,18 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 .sheet .cv19-quality-line{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:center;gap:8px;color:var(--cv-ink);font-size:13px;font-weight:600;line-height:1.4;margin:0}
 .sheet .cv19-quality-line select{width:100%;min-width:0;font-size:13px;padding:8px;border-radius:8px;color:var(--cv-ink);border-color:#8e7c9e;background:#fff}
 @media(max-width:729px){.sheet .cv19-quality-line select{font-size:16px;min-height:44px}}@media(max-width:350px){.sheet .cv19-quality-line{grid-template-columns:1fr}}
+/* Les commandes indisponibles restent lisibles ; seul leur état change. */
+#app button:disabled,.sheet button:disabled{opacity:1;background:#eee8f3;color:#51465f;border-color:#c8bbd5;cursor:not-allowed;box-shadow:none}
+#app :is(input,textarea,select):disabled,.sheet :is(input,textarea,select):disabled{opacity:1;background:#eee8f3;color:#51465f;border-color:#c8bbd5}
+@media(max-width:729px){
+ #app button.mini,#app button.small,.sheet button.mini,.sheet button.small,#app .cv19-row{min-height:44px}
+ #app .nav button{font-size:11px;line-height:1.2;white-space:normal;overflow-wrap:anywhere;min-height:48px}
+ #app .nav button.on{font-weight:750}
+ #app .cv19-row,.sheet .cv19-buttons button{overflow-wrap:anywhere;min-width:0}
+}
+
 </style><link rel="stylesheet" href="crm-v19.css?v=1">
-<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=21"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=3"></script><script src="cv-night-planning.js?v=4"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=3"></script><script src="cv-night-finance.js?v=6"></script>
+<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=21"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=3"></script><script src="cv-night-planning.js?v=4"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=4"></script><script src="cv-night-reorder.js?v=1"></script><script src="cv-night-finance.js?v=6"></script>
 <script src="cv-night-security.js?v=6"></script>
 <script src="cv-night-backup.js?v=1"></script>
 </head>
@@ -292,7 +302,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 <div id="mb" class="sheetbg hide" onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
 <script>
 
-let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 04h12';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 04h21';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const localDateKey=(value=new Date())=>{let d=value instanceof Date?value:new Date(value);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},todayKey=()=>localDateKey(),monthKey=()=>todayKey().slice(0,7),isoNow=()=>new Date().toISOString(),fmtDate=x=>new Date(x).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}),fmtDT=x=>new Date(x).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[c]));
 function blank(){return{version:VERSION,createdAt:isoNow(),clients:[],appts:[],stock:[],stockMovements:[],payments:[],expenses:[],quotes:[],prospects:[],services:defaultServices(),activity:[],reminders:[],alertLog:[],settings:{monthlyGoal:7000,autoLockMin:0,company:'Custom Valley',legalName:'',legalForm:'',capital:'',rcs:'',website:'customvalley.fr',phone:'0781479693',email:'contact@customvalley.fr',instagram:'@customvalley.fr',lastBackup:null,notifications:true,apptReminderHours:24,secondReminderHours:2,smartAssistant:true,laborRate:50,materialMarkup:25,defaultDepositPercent:0,quoteValidity:30,address:'',siret:'',vatMode:'unknown',vatRate:0,vatNote:'',paymentTerms:'Solde à la livraison du véhicule.',voiceReplies:true,voiceName:'',voiceRate:.94,lastQuoteNumber:0}}}
 function defaultServices(){return[

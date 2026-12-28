@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const root=path.resolve(__dirname,'..');
 const read=f=>fs.readFileSync(path.join(root,f),'utf8');
 const sandbox=vm.createContext({console,Intl,Date,TextEncoder,TextDecoder,btoa,atob,URL});
-const files=['cv-night-search.js','cv-night-workshop.js','cv-night-nav.js','cv-night-planning.js','cv-night-quotes.js','cv-night-stock.js','cv-night-finance.js','cv-night-security.js','cv-night-backup.js','crm-v19.js'];
+const files=['cv-night-search.js','cv-night-workshop.js','cv-night-nav.js','cv-night-planning.js','cv-night-quotes.js','cv-night-stock.js','cv-night-reorder.js','cv-night-finance.js','cv-night-security.js','cv-night-backup.js','crm-v19.js'];
 for(const f of files)new vm.Script(read(f),{filename:f}).runInContext(sandbox);
 new vm.Script(read('cv-intake.js'),{filename:'cv-intake.js'}).runInContext(sandbox);
 const html=read('index.html');
@@ -490,3 +490,28 @@ async function testExactQuoteLookup(){
 testExactQuoteLookup().catch(e=>{console.error(e);process.exitCode=1});
 
 assert.ok(html.includes('Suivi indisponible')&&html.includes("cvNightJobCanNotify(state,a)&&cvNightJobTrackingOpen(a.date)?'':'disabled'"));assert.ok(read('crm-v19.js').includes("cancelled?'Rendez-vous annulé':'Suivi expiré'"));console.log('PASS : état suivi indisponible et annulation visibles dans la fiche, nouveau partage désactivé.');
+
+const reorderPlan=get('cvNightReorderPlan'),reorderFingerprint=get('cvNightReorderFingerprint'),reorderCsv=get('cvNightReorderCsv'),reorderText=get('cvNightReorderText');
+const reorderFixture={stock:[
+ {id:'film',name:'Film',cat:'PPF',sku:'A-1',qty:0.1,min:0.3,unit:'m',supplier:'Fournisseur A',cost:5.55},
+ {id:'equal',name:'Pads',cat:'Atelier',qty:2,min:2,unit:'u',cost:0,supplier:'Fournisseur B'},
+ {id:'missing',name:'=HYPERLINK("test")',qty:0,min:2,unit:'u',supplier:'@Tableur',cost:''},
+ {id:'invalid',name:'Stock invalide',qty:'invalid',min:2,unit:'u'},
+ {id:'archived',name:'Archive',qty:0,min:1,archivedAt:'old'},
+ {id:'badArchive',name:'Archive incohérente',qty:1,min:2,archivedAt:'old'},
+ {id:'noMin',name:'Sans seuil',qty:3,unit:'u'},
+ {id:'above',name:'Quantité suffisante',qty:3,min:1},
+ {id:'same',name:'Doublon exact',qty:0,min:1,unit:'u',cost:2},{id:'same',name:'Doublon exact',qty:0,min:1,unit:'u',cost:2},
+ {id:'conflict',name:'Doublon à vérifier',qty:0,min:1},{id:'conflict',name:'Doublon à vérifier',qty:2,min:1}
+]};
+const unchangedReorder=JSON.stringify(reorderFixture),rplan=reorderPlan(reorderFixture,true),film=rplan.rows.find(x=>x.id==='film');assert.equal(film.need,20000000);assert.equal(film.chosen,20000000);assert.equal(film.amount,111);assert.equal(rplan.selected,3);assert.equal(rplan.missingCosts,1);assert.equal(rplan.totalCents,311);assert.ok(rplan.rows.find(x=>x.id==='equal').raw==='');assert.ok(rplan.rows.find(x=>x.id==='invalid').inventoryIssue);assert.ok(rplan.rows.find(x=>x.id==='badArchive').inventoryIssue);assert.ok(rplan.rows.find(x=>x.id==='noMin').inventoryIssue);assert.ok(rplan.rows.find(x=>x.id==='conflict').inventoryIssue);assert.equal(rplan.rows.filter(x=>x.id==='same').length,1);assert.ok(!rplan.rows.some(x=>x.id==='above'||x.id==='archived'));assert.equal(JSON.stringify(reorderFixture),unchangedReorder);
+const rchosen=reorderPlan(reorderFixture,true,{film:'1,25',equal:'4',missing:'0',same:'0'});assert.equal(rchosen.selected,2);assert.equal(rchosen.excluded,2);assert.equal(rchosen.totalCents,694);assert.equal(rchosen.missingCosts,1);assert.equal(reorderPlan(reorderFixture,true,{film:'1,234567891'}).invalid,1);assert.equal(reorderPlan(reorderFixture,true,{film:'-1'}).invalid,1);assert.equal(reorderPlan(reorderFixture,true,{film:'0,00000001'}).invalid,0);
+const masked=reorderPlan(reorderFixture,false,{film:'1'});assert.equal(masked.totalCents,null);assert.ok(masked.rows.every(x=>x.supplier===''&&x.unitCost===null&&x.amount===null));const maskedText=reorderText(masked),maskedCsv=reorderCsv(masked);assert.ok(!maskedText.includes('Fournisseur A')&&!maskedText.includes('5,55')&&!maskedCsv.includes('Fournisseur A')&&!maskedCsv.includes('Coût unitaire enregistré'));
+const csvReorder=reorderCsv(rplan);assert.ok(csvReorder.includes("'=HYPERLINK")&&csvReorder.includes("'@Tableur"));assert.ok(csvReorder.startsWith('\ufeff'));assert.ok(reorderText(rplan).includes('Aucune commande')||reorderText(rplan).includes('aucune commande'));assert.ok(reorderText(rplan).includes('1 article(s) sans coût connu'));
+const fingerprintBase=reorderFingerprint(reorderFixture,true);assert.notEqual(fingerprintBase,reorderFingerprint({...reorderFixture,stock:reorderFixture.stock.map(x=>x.id==='film'?{...x,qty:0.2}:x)},true));assert.notEqual(fingerprintBase,reorderFingerprint(reorderFixture,false));
+const overflowReorder=reorderPlan({stock:[{id:'large',name:'Grand',qty:0,min:2,unit:'u',cost:1e16}]},true);assert.equal(overflowReorder.missingCosts,1);assert.equal(overflowReorder.totalCents,null); // aucun coût exploitable, ne pas annoncer un total nul
+assert.ok(reorderText(overflowReorder).includes('non calculable'));console.log('PASS : liste de réapprovisionnement exacte, doublons/archives, seuil, coûts manquants, droits financiers, export CSV sûr et aucune mutation.');
+assert.ok(read('cv-night-stock.js').includes("cvNightReorderAddButton(section)"));assert.ok(read('cv-night-reorder.js').includes("Recalculer depuis le stock")&&read('cv-night-reorder.js').includes("Le stock ou les droits ont changé"));console.log('PASS : réapprovisionnement intégré aux filtres existants et recalcul avant copie/export si le stock change.');
+
+const contrast=(a,b)=>{const l=x=>x.match(/../g).map(i=>parseInt(i,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,n)=>sum+v*[.2126,.7152,.0722][n],0);return (Math.max(l(a),l(b))+.05)/(Math.min(l(a),l(b))+.05)};
+assert.ok(contrast('51465f','eee8f3')>=7);assert.ok(html.includes('button:disabled,.sheet button:disabled{opacity:1;background:#eee8f3;color:#51465f'));assert.ok(html.includes('font-size:11px;line-height:1.2;white-space:normal'));console.log('PASS : contraste renforcé des commandes indisponibles et cibles tactiles mobiles.');
