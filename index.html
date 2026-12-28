@@ -1307,27 +1307,47 @@ function cvNightEmployeeBookingBlock(a,operation,proposed){
  return '';
 }
 function cvNightMarkEmployeeArrival(a,old){if(a&&a.status==='Véhicule arrivé'&&!['Annulé','Terminé','Livré','Véhicule arrivé'].includes(old)&&!a.arrivalMailRequestedAt&&!a.arrivalMailState){a.arrivalMailRequestedAt=isoNow();return true}return false}
+/* An employee event comes from a distinct device; reject malformed record identifiers before storing or rendering. */
+function cvNightSafeMemberId(v){return typeof v==='number'?Number.isSafeInteger(v)&&v>=0:typeof v==='string'&&v.length>0&&v.length<=250&&!/[\s"'<>\\&`]/.test(v)&&!['__proto__','constructor','prototype'].includes(v)}
+function cvNightSafeMemberPayload(value){
+ if(!value||typeof value!=='object'||Array.isArray(value))return false;
+ const stack=[value];while(stack.length){const item=stack.pop();for(const [key,v]of Object.entries(item)){
+  if(['__proto__','constructor','prototype'].includes(key))return false;
+  if((key==='id'||['clientId','apptId','quoteId','employeeId','stockId','siteLeadId','siteSubmissionId','targetId','postId','campaignId'].includes(key))&&v!==undefined&&v!==null&&v!==''&&!cvNightSafeMemberId(v))return false;
+  if(v&&typeof v==='object')stack.push(v)
+ }}return true
+}
+function cvNightSafeMarketing(records){if(!cvNightSafeMemberPayload(records)||!Array.isArray(records.posts)||!Array.isArray(records.campaigns))return false;for(const rows of [records.posts,records.campaigns]){const ids=new Set();for(const x of rows){if(!x||!cvNightSafeMemberId(x.id)||ids.has(String(x.id)))return false;ids.add(String(x.id))}}return true}
+function cvNightMemberPaymentWithinDue(snapshot,fields,existing){
+ if(!fields.apptId||fields.type==='Remboursement')return true;
+ const appt=(snapshot.appts||[]).find(a=>a.id===fields.apptId);if(!appt)return false;
+ const price=Number(appt.price);if(!Number.isFinite(price)||price<0||!Number.isSafeInteger(Math.round(price*100)))return false;
+ const paid=(snapshot.payments||[]).filter(p=>p.apptId===fields.apptId&&p.id!==existing?.id).reduce((sum,p)=>sum+cvNightSignedPaymentCents(p),0),amount=Math.round(Number(fields.amount)*100);
+ return Number.isSafeInteger(amount)&&amount>0&&amount<=Math.max(0,Math.round(price*100)-paid)
+}
 const previousEmployeeEvents=applyEmployeeEvents;
-applyEmployeeEvents=function(e,events){if(e.accessRevoked)return false;let r=rightsFor(e),changed=false;state.syncMeta??={};state.syncMeta.employeeEventIds??=[];state.syncMeta.memberResults??={};let seen=new Set(state.syncMeta.employeeEventIds),results=state.syncMeta.memberResults[e.id]||[];
+applyEmployeeEvents=function(e,events){if(e.accessRevoked||!cvNightSafeMemberId(e.id)||!Array.isArray(events))return false;let r=rightsFor(e),changed=false;state.syncMeta??={};state.syncMeta.employeeEventIds??=[];state.syncMeta.memberResults??={};let seen=new Set(state.syncMeta.employeeEventIds),results=state.syncMeta.memberResults[e.id]||[];
  const blockedDeleteAppts=new Set((events||[]).filter(ev=>ev?.type==='member_change'&&ev.value?.collection==='appts'&&ev.value?.op==='delete'&&cvNightEmployeeBookingBlock(state.appts.find(a=>a.id===ev.targetId),'delete')).map(ev=>String(ev.targetId)));
- for(let ev of events||[]){if(!ev?.id||seen.has(ev.id))continue;
- if(ev.type==='member_marketing'){let ok=!!r.marketing&&JSON.stringify(state.marketing)===JSON.stringify(ev.value?.before)&&Array.isArray(ev.value?.record?.posts)&&Array.isArray(ev.value?.record?.campaigns);if(ok){state.marketing=clone(ev.value.record);state.marketing.updatedAt=isoNow();changed=true}results.push({id:ev.id,ok,message:ok?'Marketing enregistré':'Marketing refusé : droits ou modification concurrente.'});seen.add(ev.id);continue}
+ for(let ev of events||[]){if(!cvNightSafeMemberId(ev?.id)||seen.has(ev.id))continue;
+ if(ev.type==='member_marketing'){let ok=!!r.marketing&&JSON.stringify(state.marketing)===JSON.stringify(ev.value?.before)&&cvNightSafeMarketing(ev.value?.record);if(ok){state.marketing=clone(ev.value.record);state.marketing.updatedAt=isoNow();changed=true}results.push({id:ev.id,ok,message:ok?'Marketing enregistré':'Marketing refusé : droits ou modification concurrente.'});seen.add(ev.id);continue}
+ if(!cvNightSafeMemberId(ev.targetId)){results.push({id:ev.id,ok:false,message:'Identifiant de dossier invalide.'});seen.add(ev.id);continue}
  if(ev.type!=='member_change'){
   let valid=ev.type==='appt_status'?r.planning&&(r.editPlanning||e.role!=='Lecture seule'):ev.type==='task_done'?r.tasks:ev.type==='stock_use'?r.stockUse:false;
   let target=ev.type==='appt_status'?state.appts.find(a=>a.id===ev.targetId):ev.type==='task_done'?state.tasks.find(t=>t.id===ev.targetId):null;
   let oldStatus=target?.status,blocked=ev.type==='appt_status'?cvNightEmployeeBookingBlock(target,'upsert',{status:ev.value}):'',accepted=valid&&!blocked&&(!target||r.allPlanning||target.employeeId===e.id),did=accepted&&previousEmployeeEvents(target?{...e,id:target.employeeId}:e,[ev]);if(did&&ev.type==='appt_status')cvNightMarkEmployeeArrival(target,oldStatus);changed=did||changed;results.push({id:ev.id,ok:!!did,message:did?'Action enregistrée':blocked||'Action refusée ou élément introuvable.'});seen.add(ev.id);continue;
  }
- let v=ev.value||{},module=memberCollections[v.collection],records=state[v.collection],existing=Array.isArray(records)?records.find(x=>x.id===ev.targetId):null,ok=!!module&&!!r[module]&&['upsert','delete'].includes(v.op);
+ let v=ev.value||{},module=Object.hasOwn(memberCollections,v.collection)?memberCollections[v.collection]:null,records=module?state[v.collection]:null,existing=Array.isArray(records)?records.find(x=>x.id===ev.targetId):null,ok=!!module&&Array.isArray(records)&&!!r[module]&&['upsert','delete'].includes(v.op);
  const bookingBlock=v.collection==='appts'?cvNightEmployeeBookingBlock(existing,v.op,v.record):v.collection==='payments'&&v.op==='delete'&&existing&&blockedDeleteAppts.has(String(existing.apptId))?'Encaissement conservé : la suppression du rendez-vous lié est refusée.':'';if(bookingBlock)ok=false;
  if(v.collection==='appts'&&existing&&!r.allPlanning&&existing.employeeId!==e.id)ok=false;
  if(v.collection==='appts'&&!r.allPlanning&&v.record?.employeeId!==e.id)ok=false;
  if(v.op==='delete'&&!r.deleteRecords)ok=false;
  if(existing&&JSON.stringify(selectedFields(existing,permittedFields(v.collection,r)))!==JSON.stringify(selectedFields(v.before||{},permittedFields(v.collection,r))))ok=false;
- if(v.op==='upsert'&&ok){let fields=selectedFields(v.record||{},permittedFields(v.collection,r));
+ if(v.op==='upsert'&&ok){let fields=selectedFields(v.record||{},permittedFields(v.collection,r));if(!cvNightSafeMemberPayload(fields))ok=false;
   if(v.collection==='appts'&&(!fields.service||!Number.isFinite(Date.parse(fields.date))||!Number.isFinite(Number(fields.duration))||Number(fields.duration)<=0||(Object.hasOwn(fields,'price')&&(!Number.isFinite(Number(fields.price))||Number(fields.price)<0))))ok=false;
   if(['payments','expenses'].includes(v.collection)&&(!Number.isFinite(+fields.amount)||+fields.amount<=0))ok=false;
   if(v.collection==='payments'&&fields.apptId&&!state.appts.some(a=>a.id===fields.apptId))ok=false;
-  if(v.collection==='stock'&&(!fields.name||!Number.isFinite(+fields.qty)||+fields.qty<0))ok=false;
+  if(v.collection==='payments'&&(!existing||fields.amount!==existing.amount||fields.type!==existing.type||fields.apptId!==existing.apptId)&&!cvNightMemberPaymentWithinDue(state,fields,existing))ok=false;
+  if(v.collection==='stock'&&(!fields.name||!Number.isFinite(+fields.qty)||+fields.qty<0||['min','width','cost'].some(k=>fields[k]!==null&&fields[k]!==undefined&&(!Number.isFinite(Number(fields[k]))||Number(fields[k])<0))))ok=false;
   if(v.collection==='quotes'&&(!existing||fields.total!==existing.total||fields.depositAmount!==existing.depositAmount||fields.validUntil!==existing.validUntil)&&(!Number.isFinite(+fields.total)||+fields.total<=0||!Number.isFinite(Number(fields.depositAmount||0))||Number(fields.depositAmount||0)<0||Number(fields.depositAmount||0)>Number(fields.total)||!Number.isFinite(Date.parse(fields.validUntil))))ok=false;
   if(ok){if(existing){const oldStatus=existing.status;Object.assign(existing,fields,{_updatedAt:isoNow()});if(v.collection==='appts')cvNightMarkEmployeeArrival(existing,oldStatus)}else{const created={...fields,id:ev.targetId,createdAt:isoNow(),_updatedAt:isoNow()};records.push(created);if(v.collection==='appts')cvNightMarkEmployeeArrival(created,'')}changed=true}
  }else if(v.op==='delete'&&ok&&existing){state[v.collection]=records.filter(x=>x.id!==ev.targetId);state.syncMeta.tombstones??={};state.syncMeta.tombstones[v.collection]??={};state.syncMeta.tombstones[v.collection][ev.targetId]=isoNow();changed=true}
