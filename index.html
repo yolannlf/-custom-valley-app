@@ -256,7 +256,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 
 .cv-night-release{margin-top:12px;padding-top:10px;border-top:1px solid var(--cv-line,#e2dce9)}.cv-night-release summary{cursor:pointer;min-height:44px;display:list-item;padding:9px 0;font-weight:700;color:var(--cv-ink,#191323)}.cv-night-release ul{margin:8px 0 0;padding-left:18px}.cv-night-release li{padding:5px 0;line-height:1.45;color:var(--cv-ink,#191323)}.cv-night-release li p{margin:3px 0 0;color:var(--cv-muted,#62596f);font-size:13px;overflow-wrap:anywhere}
 </style><link rel="stylesheet" href="crm-v19.css?v=1">
-<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=8"></script><script src="crm-v19.js?v=28"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=4"></script><script src="cv-night-planning.js?v=9"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=5"></script><script src="cv-night-reorder.js?v=2"></script><script src="cv-night-finance.js?v=10"></script><script src="cv-night-materials.js?v=1"></script>
+<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=9"></script><script src="crm-v19.js?v=28"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=4"></script><script src="cv-night-planning.js?v=9"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=5"></script><script src="cv-night-reorder.js?v=2"></script><script src="cv-night-finance.js?v=10"></script><script src="cv-night-materials.js?v=1"></script>
 <script src="cv-night-security.js?v=7"></script>
 <script src="cv-night-backup.js?v=1"></script>
 </head>
@@ -309,7 +309,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 <div id="mb" class="sheetbg hide" onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
 <script>
 
-let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 05h55';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 06h00';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const localDateKey=(value=new Date())=>{let d=value instanceof Date?value:new Date(value);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},todayKey=()=>localDateKey(),monthKey=()=>todayKey().slice(0,7),isoNow=()=>new Date().toISOString(),fmtDate=x=>new Date(x).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}),fmtDT=x=>new Date(x).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[c]));
 function blank(){return{version:VERSION,createdAt:isoNow(),clients:[],appts:[],stock:[],stockMovements:[],payments:[],expenses:[],quotes:[],prospects:[],services:defaultServices(),activity:[],reminders:[],alertLog:[],settings:{monthlyGoal:7000,autoLockMin:0,company:'Custom Valley',legalName:'',legalForm:'',capital:'',rcs:'',website:'customvalley.fr',phone:'0781479693',email:'contact@customvalley.fr',instagram:'@customvalley.fr',lastBackup:null,notifications:true,apptReminderHours:24,secondReminderHours:2,smartAssistant:true,laborRate:50,materialMarkup:25,defaultDepositPercent:0,quoteValidity:30,address:'',siret:'',vatMode:'unknown',vatRate:0,vatNote:'',paymentTerms:'Solde à la livraison du véhicule.',voiceReplies:true,voiceName:'',voiceRate:.94,lastQuoteNumber:0}}}
 function defaultServices(){return[
@@ -460,26 +460,29 @@ function cvNightDialogHasSaveAction(labels){return (labels||[]).some(t=>/(?:enre
 function cvNightDialogIsDiscardControl(text){return /^(?:annuler|fermer|retour|retour au client|retour au rendez-vous)$/i.test(String(text||'').trim())}
 function installCvNightDialogAccessibility(){
  const backdrop=document.getElementById('mb'),panel=document.getElementById('sheet'),app=document.getElementById('app');if(!backdrop||!panel||!app||panel.dataset.cvDialogReady)return;panel.dataset.cvDialogReady='true';panel.setAttribute('role','dialog');panel.tabIndex=-1;
- let open=false,origin=null,wasInert=false,dirty=false,headingRef=null;
+ let open=false,origin=null,wasInert=false,dirty=false,intakeDirty=false,headingRef=null;
+ const hasDirty=()=>dirty||intakeDirty,clearDirty=()=>{dirty=false;intakeDirty=false};
  const focusable=()=>[...panel.querySelectorAll('button:not([disabled]),a[href],input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])')].filter(el=>el.tabIndex>=0&&!el.disabled&&el.getClientRects().length>0&&!el.closest('[hidden],[inert]')&&getComputedStyle(el).visibility!=='hidden'&&el.getAttribute('aria-disabled')!=='true');
  const focus=el=>{try{el?.focus({preventScroll:true})}catch(_){try{el?.focus()}catch(_){}}};
  function refresh(){
   const shown=!backdrop.classList.contains('hide');
-  if(!shown){if(open){open=false;dirty=false;headingRef=null;panel.removeAttribute('aria-modal');app.inert=wasInert;const fallback=app.querySelector('.nav button.on');focus(origin?.isConnected&&origin.getClientRects().length&&!origin.disabled?origin:fallback);origin=null}return}
-  if(!open){origin=document.activeElement;wasInert=!!app.inert;open=true;dirty=false;app.inert=true;panel.setAttribute('aria-modal','true')}
-  const heading=panel.querySelector('h2,h3');if(heading!==headingRef){headingRef=heading;dirty=false}
+  if(!shown){if(open){open=false;clearDirty();headingRef=null;panel.removeAttribute('aria-modal');app.inert=wasInert;const fallback=app.querySelector('.nav button.on');focus(origin?.isConnected&&origin.getClientRects().length&&!origin.disabled?origin:fallback);origin=null}return}
+  if(!open){origin=document.activeElement;wasInert=!!app.inert;open=true;clearDirty();app.inert=true;panel.setAttribute('aria-modal','true')}
+  const heading=panel.querySelector('h2,h3');if(heading!==headingRef){headingRef=heading;clearDirty()}
   if(heading){if(!heading.id)heading.id='cvNightDialogHeading';heading.tabIndex=-1;panel.setAttribute('aria-labelledby',heading.id);panel.removeAttribute('aria-label')}
   else{panel.removeAttribute('aria-labelledby');panel.setAttribute('aria-label','Formulaire Custom Valley')}
   if(!panel.contains(document.activeElement)||document.activeElement===panel)focus(heading||panel)
  }
  const hasWriteAction=()=>cvNightDialogHasSaveAction([...panel.querySelectorAll('button.primary,button[data-save],button[data-final]')].filter(el=>el.getClientRects().length>0).map(el=>el.textContent));
- const markDirty=e=>{if(!open||e.target?.disabled||!hasWriteAction())return;if(e.target?.matches('input:not([type="search"]),select,textarea,canvas'))dirty=true};
+ const markDirty=e=>{if(!open||e.target?.disabled||!hasWriteAction())return;if(e.target?.matches('input:not([type="search"]),select,textarea,canvas')){if(e.target.closest('.cv-intake'))intakeDirty=true;else dirty=true}};
  panel.addEventListener('input',markDirty);panel.addEventListener('change',markDirty);
+ panel.addEventListener('cv-intake-dirty',e=>{if(open&&e.target?.closest('.cv-intake'))intakeDirty=true});
+ panel.addEventListener('cv-intake-clean',e=>{if(open&&e.target?.closest('.cv-intake'))intakeDirty=false});
  panel.addEventListener('pointerdown',e=>{if(e.target?.matches('canvas'))markDirty(e)});
-  const askDiscard=e=>{if(!confirm('Fermer sans enregistrer les dernières modifications ?')){e.preventDefault();e.stopImmediatePropagation();return false}dirty=false;return true};
- backdrop.addEventListener('click',e=>{if(open&&dirty&&e.target===backdrop)askDiscard(e)},true);
- panel.addEventListener('click',e=>{const b=e.target?.closest('button');if(open&&dirty&&b&&panel.contains(b)&&!b.hasAttribute('data-back')&&cvNightDialogIsDiscardControl(b.textContent))askDiscard(e)},true);
- window.addEventListener('beforeunload',e=>{if(open&&dirty){e.preventDefault();e.returnValue=''}});
+  const askDiscard=e=>{if(!confirm('Fermer sans enregistrer les dernières modifications ?')){e.preventDefault();e.stopImmediatePropagation();return false}clearDirty();return true};
+ backdrop.addEventListener('click',e=>{if(open&&hasDirty()&&e.target===backdrop)askDiscard(e)},true);
+ panel.addEventListener('click',e=>{const b=e.target?.closest('button');if(open&&hasDirty()&&b&&panel.contains(b)&&!b.hasAttribute('data-back')&&cvNightDialogIsDiscardControl(b.textContent))askDiscard(e)},true);
+ window.addEventListener('beforeunload',e=>{if(open&&hasDirty()){e.preventDefault();e.returnValue=''}});
 
  panel.addEventListener('keydown',e=>{if(!open||e.key!=='Tab')return;const items=focusable();if(!items.length){e.preventDefault();focus(panel);return}const target=cvNightDialogFocusTarget(items,document.activeElement,e.shiftKey);if(target){e.preventDefault();focus(target)}});
  const observer=new MutationObserver(refresh);observer.observe(backdrop,{attributes:true,attributeFilter:['class']});observer.observe(panel,{childList:true,subtree:true});refresh();
