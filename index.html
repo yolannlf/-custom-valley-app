@@ -251,6 +251,8 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
  #app .cv19-row,.sheet .cv19-buttons button{overflow-wrap:anywhere;min-width:0}
 }
 
+
+.sheet :is(button,input,textarea,select,a,summary):focus-visible{outline:2px solid #622cb2;outline-offset:2px}
 </style><link rel="stylesheet" href="crm-v19.css?v=1">
 <link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=6"></script><script src="crm-v19.js?v=27"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=3"></script><script src="cv-night-planning.js?v=9"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=5"></script><script src="cv-night-reorder.js?v=2"></script><script src="cv-night-finance.js?v=8"></script><script src="cv-night-materials.js?v=1"></script>
 <script src="cv-night-security.js?v=7"></script>
@@ -305,7 +307,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 <div id="mb" class="sheetbg hide" onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
 <script>
 
-let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 05h04';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 05h08';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const localDateKey=(value=new Date())=>{let d=value instanceof Date?value:new Date(value);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},todayKey=()=>localDateKey(),monthKey=()=>todayKey().slice(0,7),isoNow=()=>new Date().toISOString(),fmtDate=x=>new Date(x).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}),fmtDT=x=>new Date(x).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[c]));
 function blank(){return{version:VERSION,createdAt:isoNow(),clients:[],appts:[],stock:[],stockMovements:[],payments:[],expenses:[],quotes:[],prospects:[],services:defaultServices(),activity:[],reminders:[],alertLog:[],settings:{monthlyGoal:7000,autoLockMin:0,company:'Custom Valley',legalName:'',legalForm:'',capital:'',rcs:'',website:'customvalley.fr',phone:'0781479693',email:'contact@customvalley.fr',instagram:'@customvalley.fr',lastBackup:null,notifications:true,apptReminderHours:24,secondReminderHours:2,smartAssistant:true,laborRate:50,materialMarkup:25,defaultDepositPercent:0,quoteValidity:30,address:'',siret:'',vatMode:'unknown',vatRate:0,vatNote:'',paymentTerms:'Solde à la livraison du véhicule.',voiceReplies:true,voiceName:'',voiceRate:.94,lastQuoteNumber:0}}}
 function defaultServices(){return[
@@ -442,6 +444,30 @@ if(activeMore==='catalog'){moreTitle.textContent='Catalogue';add='+ Service';add
 if(activeMore==='backup'){moreTitle.textContent='Sauvegardes locales';add='';body=`<div class="card"><b>Tes sauvegardes restent sur ton appareil</b><div class="sub">Garde une copie hors de ton navigateur. Un fichier protégé par mot de passe évite de laisser les coordonnées, dossiers et signatures lisibles.</div></div><div style="height:10px"></div><button class="primary full" onclick="cvNightOpenBackupExport()">Exporter une sauvegarde chiffrée</button><div style="height:8px"></div><button class="ghost full" onclick="exportBackup()">Exporter sans chiffrement</button><div style="height:8px"></div><button class="ghost full" onclick="document.getElementById('restoreFile').click()">Vérifier / restaurer une sauvegarde</button><input id="restoreFile" class="hide" type="file" accept=".cvbackup,application/json" onchange="restoreBackup(this.files[0]);this.value=''"><div id="cvBackupPanel" style="margin-top:12px" aria-live="polite"></div><div class="sectionline"><b>Dernier export local</b></div><div class="card"><div class="value sm">${state.settings.lastBackup?fmtDT(state.settings.lastBackup):'Jamais'}</div><div class="sub">${state.settings.lastBackupMode==='chiffre'?'Chiffré · ':state.settings.lastBackupMode==='simple'?'Non chiffré · ':''}Conseil : une sauvegarde par semaine. Vérifie que le fichier a bien été enregistré.</div></div>`}
 if(activeMore==='settings'){moreTitle.textContent='Paramètres';add='';body=`<div class="card"><b>Entreprise</b><div class="sub">${esc(state.settings.company)}</div><div class="sub">${esc(state.settings.email)} · ${esc(state.settings.phone)}</div><div class="sub">${esc(state.settings.instagram)}</div><div class="sub">${state.settings.legalName&&state.settings.siret?'Identité devis complète':'⚠️ Identité légale à compléter pour les devis'}</div></div><div class="sectionline"><b>Pilotage & devis</b></div><button class="ghost full" onclick="modal('settings')">Objectif, main-d’œuvre et entreprise</button><div class="sectionline"><b>Notifications & assistant</b></div><button class="ghost full" onclick="openMore('alerts')">Gérer alertes et alarmes</button><div style="height:8px"></div><button class="ghost full" onclick="openMore('assistant')">Ouvrir l’assistant CV</button><div class="sectionline"><b>Données locales</b></div><div class="card"><b>Stockage sur cet appareil</b><div class="sub">Les données métier sont enregistrées sur cet appareil. Si la synchronisation Patron est activée, elles circulent chiffrées entre tes appareils. Pense à exporter régulièrement une sauvegarde.</div></div><div class="sectionline"><b>Version de l’application</b></div><div class="card"><b>V19 · Révision ${esc(CV_NIGHT_REVISION)}</b><div class="sub">Actualise le programme sans supprimer tes données enregistrées. Les formulaires non enregistrés seront perdus.</div><button class="ghost full" style="margin-top:8px" onclick="cvNightReloadApplication()">Actualiser l’application</button></div>`}
 moreBody.innerHTML=body;bindIds(moreBody);moreAdd.textContent=add;moreAdd.classList.toggle('hide',!add);const addActions={"modal('reminder')":()=>modal('reminder'),"modal('pay')":()=>modal('pay'),"modal('quote')":()=>modal('quote'),"modal('prospect')":()=>modal('prospect'),"modal('service')":()=>modal('service')};moreAdd.onclick=add?(addActions[addFn]||null):null}
+function cvNightDialogFocusTarget(focusables,active,reverse=false){
+ if(!focusables.length)return null;const idx=focusables.indexOf(active);
+ if(idx<0)return reverse?focusables[focusables.length-1]:focusables[0];
+ if(reverse&&idx===0)return focusables[focusables.length-1];
+ if(!reverse&&idx===focusables.length-1)return focusables[0];
+ return null;
+}
+function installCvNightDialogAccessibility(){
+ const backdrop=document.getElementById('mb'),panel=document.getElementById('sheet'),app=document.getElementById('app');if(!backdrop||!panel||!app||panel.dataset.cvDialogReady)return;panel.dataset.cvDialogReady='true';panel.setAttribute('role','dialog');panel.tabIndex=-1;
+ let open=false,origin=null,wasInert=false;
+ const focusable=()=>[...panel.querySelectorAll('button:not([disabled]),a[href],input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])')].filter(el=>el.tabIndex>=0&&!el.disabled&&el.getClientRects().length>0&&!el.closest('[hidden],[inert]')&&getComputedStyle(el).visibility!=='hidden'&&el.getAttribute('aria-disabled')!=='true');
+ const focus=el=>{try{el?.focus({preventScroll:true})}catch(_){try{el?.focus()}catch(_){}}};
+ function refresh(){
+  const shown=!backdrop.classList.contains('hide');
+  if(!shown){if(open){open=false;panel.removeAttribute('aria-modal');app.inert=wasInert;const fallback=app.querySelector('.nav button.on');focus(origin?.isConnected&&origin.getClientRects().length&&!origin.disabled?origin:fallback);origin=null}return}
+  if(!open){origin=document.activeElement;wasInert=!!app.inert;open=true;app.inert=true;panel.setAttribute('aria-modal','true')}
+  const heading=panel.querySelector('h2,h3');
+  if(heading){if(!heading.id)heading.id='cvNightDialogHeading';heading.tabIndex=-1;panel.setAttribute('aria-labelledby',heading.id);panel.removeAttribute('aria-label')}
+  else{panel.removeAttribute('aria-labelledby');panel.setAttribute('aria-label','Formulaire Custom Valley')}
+  if(!panel.contains(document.activeElement)||document.activeElement===panel)focus(heading||panel)
+ }
+ panel.addEventListener('keydown',e=>{if(!open||e.key!=='Tab')return;const items=focusable();if(!items.length){e.preventDefault();focus(panel);return}const target=cvNightDialogFocusTarget(items,document.activeElement,e.shiftKey);if(target){e.preventDefault();focus(target)}});
+ const observer=new MutationObserver(refresh);observer.observe(backdrop,{attributes:true,attributeFilter:['class']});observer.observe(panel,{childList:true,subtree:true});refresh();
+}
 function cvNightReloadApplication(){if(memberMode)return;if(!confirm('Actualiser l’application ? Tes données enregistrées seront conservées. Les formulaires non enregistrés seront perdus.'))return;const u=new URL(location.href);u.searchParams.set('cvupdate',String(Date.now()));if(/^#(?:cvsync|cvemployee)=/i.test(u.hash))u.hash='';u.searchParams.delete('cvsync');u.searchParams.delete('cvemployee');location.replace(u.href)}
 function closeM(){mb.classList.add('hide')}
 function v171OutstandingAppts(){
@@ -2446,6 +2472,7 @@ v17SetupLayout=function(){cv181LayoutReady();document.body.classList.remove('cv1
 (async()=>{
  try{
    if(shouldBootEmployee()) await employeeBoot(); else await boot();
+   installCvNightDialogAccessibility();
    document.body.classList.remove('cv181-loading');
  }catch(error){
    console.error('Démarrage Custom Valley',error);

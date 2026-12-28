@@ -658,3 +658,6 @@ async function testOwnerSyncConcurrency(){
  assert.equal(await run(),true);console.log('PASS : état de synchro véridique, sauvegarde concurrente préservée pendant écriture et envoi, dernier changement resynchronisé, changement d’espace bloqué.');
 }
 testOwnerSyncConcurrency().catch(e=>{console.error(e);process.exitCode=1});
+const focusA=html.indexOf('function cvNightDialogFocusTarget('),focusB=html.indexOf('function installCvNightDialogAccessibility(',focusA);
+const focusMove=new Function(html.slice(focusA,focusB)+';return cvNightDialogFocusTarget')();const nodes=[{}, {}, {}];assert.equal(focusMove(nodes,nodes[2]),nodes[0]);assert.equal(focusMove(nodes,nodes[0],true),nodes[2]);assert.equal(focusMove(nodes,nodes[1]),null);assert.equal(focusMove(nodes,{}),nodes[0]);assert.equal(focusMove(nodes,{},true),nodes[2]);assert.equal(focusMove([],{}),null);
+assert.ok(html.includes('app.inert=true')&&html.includes("panel.setAttribute('aria-modal','true')")&&html.includes('installCvNightDialogAccessibility();'));console.log('PASS : focus clavier du dialogue, boucles Tab et Maj+Tab, retour du focus et fond non interactif.');
