@@ -226,8 +226,13 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 @media(prefers-reduced-motion:reduce){
  #app *,#app *::before,#app *::after,.sheet *,.sheet *::before,.sheet *::after{scroll-behavior:auto!important;animation-duration:0.01ms!important;transition-duration:0.01ms!important}
 }
+
+.sheet .cv19-ledger-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.sheet .cv19-ledger-grid>div{min-width:0;background:#f6efff;border:1px solid #e1d3f0;border-radius:10px;padding:8px;display:grid;gap:4px;overflow-wrap:anywhere}
+.sheet .cv19-ledger-grid small{font-size:11px;color:var(--cv-muted);line-height:1.35}.sheet .cv19-ledger-grid b{font-size:clamp(15px,3vw,20px);color:var(--cv-ink)}
+@media(max-width:360px){.sheet .cv19-ledger-grid{grid-template-columns:1fr}.sheet .cv19-ledger-grid>div{display:flex;justify-content:space-between;align-items:center}}
 </style><link rel="stylesheet" href="crm-v19.css?v=1">
-<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=13"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=2"></script><script src="cv-night-planning.js?v=2"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=1"></script><script src="cv-night-finance.js?v=1"></script>
+<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=14"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=2"></script><script src="cv-night-planning.js?v=2"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=1"></script><script src="cv-night-finance.js?v=1"></script>
 <script src="cv-night-backup.js?v=1"></script>
 </head>
 <body class="cv181-loading">
@@ -355,7 +360,7 @@ function cvNightSignedPayment(p){return cvNightSignedPaymentCents(p)/100}
 function cvNightBuildPaymentIndex(rows){const map=new Map();for(const p of rows||[])if(p?.apptId!==undefined)map.set(p.apptId,(map.get(p.apptId)||0)+cvNightSignedPaymentCents(p));return map}
 let cvNightRenderPaymentIndex=null;
 function paymentsFor(id){if(cvNightRenderPaymentIndex)return(cvNightRenderPaymentIndex.get(id)||0)/100;return (state.payments||[]).filter(p=>p.apptId===id).reduce((sum,p)=>sum+cvNightSignedPaymentCents(p),0)/100}function apptDue(a){return Math.max(0,(+a.price||0)-paymentsFor(a.id))}function payMonth(p,ym=monthKey()){return p.date?.startsWith(ym)}function expMonth(e,ym=monthKey()){return e.date?.startsWith(ym)}function statusClass(s){if(['Terminé','Livré','Accepté','Gagné','Payé'].includes(s))return'ok';if(['Annulé','Refusé','Perdu','Expiré'].includes(s))return'bad';if(['À confirmer','Relance','Envoyé','Brouillon'].includes(s))return'warn';return'purple'}
-function cvNightRenderPlan(page,loading,member){const all=['home','planning','clients','stock'];return loading||member||!['home','planning','clients','stock','more'].includes(page)?all:page==='more'?[]:[page]}
+function cvNightRenderPlan(page,loading,member){const all=['home','planning','clients','stock'];return loading||member||!['home','planning','clients','stock','more','newrdv'].includes(page)?all:['more','newrdv'].includes(page)?[]:[page]}
 function render(){
  if(!state)return;
  const oldIndex=cvNightRenderPaymentIndex;cvNightRenderPaymentIndex=cvNightBuildPaymentIndex(state.payments);
