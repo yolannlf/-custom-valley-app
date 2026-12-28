@@ -69,6 +69,14 @@ function cvNightSiteSettingsInput(f){
  if(payment===null)return fail('Lien de paiement : adresse HTTPS valide, sans identifiant ni mot de passe dans le lien.');
  return{ok:true,values:{bookingStart:'09:30',bookingEnd:'18:30',bookingSlotMinutes:300,bookingMinLeadHours:lead,bookingDays:days.sort((a,b)=>a-b),bookingHorizonDays:horizon,bookingClosedDates:closed,googleReviewUrl:review,paymentLink:payment}}
 }
+function cvNightOwnerSyncStatus({linked,online,busy,pending,lastSyncAt,error}){
+ if(!linked)return{txt:'☁️ Non liée',cls:'',detail:'Données locales uniquement.'};
+ if(!online)return{txt:'☁️ Hors ligne',cls:'err',detail:'Les modifications enregistrées restent sur cet appareil jusqu’à la reconnexion.'};
+ if(busy)return{txt:'🔄 Synchro…',cls:'busy',detail:'Synchronisation en cours.'};
+ if(error)return{txt:'⚠️ Sync à vérifier',cls:'err',detail:'La dernière synchronisation n’a pas été confirmée. Tes données locales sont conservées.'};
+ if(pending||!lastSyncAt)return{txt:'⏳ À synchroniser',cls:'busy',detail:'Modifications locales enregistrées, synchronisation distante non encore confirmée.'};
+ return{txt:'☁️ Synchronisé',cls:'ok',detail:'Dernière synchronisation confirmée.'}
+}
 function cvNightPublicBookingConfig(settings,appointments,now=Date.now()){
  const days=settings.bookingDays==null?[1,2,3,4,5,6]:Array.isArray(settings.bookingDays)?settings.bookingDays:[],lead=cvNightSettingsInteger(settings.bookingMinLeadHours??12,0,2880),horizon=cvNightSettingsInteger(settings.bookingHorizonDays??45,7,120),closed=settings.bookingClosedDates==null?[]:Array.isArray(settings.bookingClosedDates)?settings.bookingClosedDates:null;
  if(lead===null||horizon===null||!days.length||days.some(d=>cvNightSettingsInteger(d,0,6)===null)||!closed||closed.some(d=>!cvNightStrictDate(d)))throw Error('Réglages de disponibilité à vérifier avant publication.');
