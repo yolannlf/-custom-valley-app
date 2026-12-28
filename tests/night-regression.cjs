@@ -118,3 +118,11 @@ const sum=ledger(lc,la,lq,lp,signedCent);assert.equal(sum.gross,14500);assert.eq
 const conflict=ledger(lc,[{...la[0]},{...la[1],price:125}],[],lp,signedCent);assert.equal(conflict.uncertain,1);assert.equal(conflict.finished,0);assert.equal(conflict.net,5000);
 assert.deepEqual(renderTest.run('newrdv',false,false,''),['reminders','badge','notifications']);
 console.log('PASS : dossier client, règlements explicites, remboursements et alias regroupés sans double comptage.');
+
+const memberSafeStart=html.indexOf('function cvNightSafeMemberId('),memberSafeEnd=html.indexOf('const previousEmployeeEvents=',memberSafeStart);
+const memberSafe=new Function('cvNightSignedPaymentCents',html.slice(memberSafeStart,memberSafeEnd)+';return {id:cvNightSafeMemberId,payload:cvNightSafeMemberPayload,marketing:cvNightSafeMarketing,within:cvNightMemberPaymentWithinDue}')(p=>p.type==='Remboursement'?-Math.round(Number(p.amount)*100):Math.round(Number(p.amount)*100));
+assert.ok(memberSafe.id('site-rdv-X'));assert.ok(!memberSafe.id("bad' onclick='x"));assert.ok(!memberSafe.id('__proto__'));assert.ok(!memberSafe.id('id with spaces'));assert.ok(memberSafe.payload({clientId:'client-1',lines:[{label:'Texte libre',amount:3}]}));assert.ok(!memberSafe.payload({clientId:"bad'"}));assert.ok(!memberSafe.payload(JSON.parse('{"rows":[{"constructor":{"prototype":{}}}]}')));
+assert.ok(memberSafe.marketing({posts:[{id:'p1'}],campaigns:[{id:'c1'}]}));assert.ok(!memberSafe.marketing({posts:[{id:'p1'},{id:'p1'}],campaigns:[]}));assert.ok(!memberSafe.marketing({posts:[{id:"bad'"}],campaigns:[]}));
+const paymentState={appts:[{id:'a',price:100}],payments:[{id:'old',apptId:'a',amount:70}]};
+assert.ok(memberSafe.within(paymentState,{apptId:'a',amount:30,type:'Paiement'},null));assert.ok(!memberSafe.within(paymentState,{apptId:'a',amount:30.01,type:'Paiement'},null));assert.ok(memberSafe.within(paymentState,{apptId:'a',amount:90,type:'Paiement'},paymentState.payments[0]));assert.ok(memberSafe.within(paymentState,{apptId:'a',amount:10,type:'Remboursement'},null));assert.ok(!memberSafe.within(paymentState,{apptId:'missing',amount:10,type:'Paiement'},null));
+console.log('PASS : validation des identifiants membres, contenus structurés et plafonds de règlements.');
