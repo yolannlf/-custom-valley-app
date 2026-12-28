@@ -150,3 +150,11 @@ function cvNightQuoteRemotePlan(snapshot,q,remote){
  if(refuseValid&&!q.clientRefusalAt&&!q.clientAcceptance)patch.clientRefusalAt=refuse.at;
  return{patch,payment,issue:issues.join(' ')}
 }
+
+/* Media flags and signed storage URLs are scoped to a single selected dossier. */
+function cvNightMediaId(id){return typeof id==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)}
+function cvNightMediaUrl(value){
+ const safe=cvNightHttpsUrl(value);if(!safe)return'';
+ try{const u=new URL(safe);return u.hostname==='vqzplasmuvajenirpbrj.supabase.co'&&!u.port&&!u.hash&&u.pathname.startsWith('/storage/v1/object/sign/cv-job-media/')&&u.searchParams.getAll('token').length===1&&!!u.searchParams.get('token')?safe:''}catch{return''}
+}
+function cvNightMediaOptions(kind,share,publish){if(!['avant','apres'].includes(kind)||typeof share!=='boolean'||typeof publish!=='boolean')return null;return{kind,share_client:share,publish_gallery:publish}}

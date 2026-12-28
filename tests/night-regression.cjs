@@ -393,3 +393,21 @@ async function testQuotePublish(){
  assert.equal(await run(),true);console.log('PASS : création préparée durablement, échec réseau sans statut envoyé, reprise du lien existant sans réécriture du devis.');
 }
 testQuotePublish().catch(e=>{console.error(e);process.exitCode=1});
+
+const mediaId=get('cvNightMediaId'),mediaUrl=get('cvNightMediaUrl'),mediaOptions=get('cvNightMediaOptions'),fixtureMediaId='01234567-89ab-cdef-0123-456789abcdef';
+assert.ok(mediaId(fixtureMediaId));assert.ok(!mediaId("' onclick=bad"));const mediaBase='https://vqzplasmuvajenirpbrj.supabase.co/storage/v1/object/sign/cv-job-media/fixture/photo.jpg?token=synthetic';assert.equal(mediaUrl(mediaBase),mediaBase);for(const bad of [mediaBase.replace('.supabase.co','.supabase.co.evil.example'),mediaBase.replace('/sign/','/public/'),mediaBase+'&token=other',mediaBase+'#secret','http://vqzplasmuvajenirpbrj.supabase.co/storage/v1/object/sign/cv-job-media/test?token=x','javascript:alert(1)'])assert.equal(mediaUrl(bad),'');
+assert.equal(mediaOptions('autre',false,false),null);assert.equal(mediaOptions('avant','true',false),null);assert.equal(mediaOptions('avant',false,true).publish_gallery,true);
+console.log('PASS : galerie réservée aux URL signées du stockage prévu, identifiants et options stricts.');
+async function testMediaScope(){
+ const a=html.indexOf('async function v15UploadMedia()'),b=html.indexOf('async function v15DeleteMedia(',a);
+ const mock=`let v15MediaAppt='a',memberMode=false,cvNightMediaUploadBusy=false,syncCfg={token:'owner'},navigator={onLine:true},cvNightMediaBusy=new Set(),cvNightMediaRows=new Map(),mode='switch',calls=[],confirms=true,alerts=[],refresh=0;
+ const row={id:'01234567-89ab-cdef-0123-456789abcdef',apptId:'a',share_client:false,publish_gallery:false};cvNightMediaRows.set(row.id,row);
+ const el={isConnected:true},input={isConnected:true,value:'files',files:[{type:'image/jpeg',size:10},{type:'image/png',size:20}]},btn={isConnected:true,disabled:false},fields={v15MediaList:el,v15MediaFiles:input,v15MediaUploadButton:btn,v15MediaKind:{value:'avant'},v15ShareClient:{checked:false},v15PublishGallery:{checked:false}},document={getElementById:k=>fields[k]},mb={classList:{contains:()=>false}};
+ function apptBy(id){return {id}}function alert(v){alerts.push(v)}function confirm(){return confirms}async function v15RenderMediaList(){refresh++}
+ async function v15CompressImage(f){if(mode==='switch')v15MediaAppt='b';return{mime:'image/jpeg',base64:'TEST'}}
+ async function v15PortalApi(action,extra){calls.push([action,{...extra}]);if(action==='owner_media_upload'){if(mode==='bad')return {};fields.v15MediaKind.value='apres';fields.v15PublishGallery.checked=true;return{ok:true,item:{id:row.id}}}if(action==='owner_media_update')return{ok:true,item:{id:row.id,share_client:extra.share_client,publish_gallery:extra.publish_gallery}};throw Error(action)}
+ `;
+ const run=new Function('cvNightMediaOptions','cvNightMediaId',mock+html.slice(a,b)+`;return async function(){await v15UploadMedia();if(calls.length||btn.disabled||cvNightMediaUploadBusy)throw Error('wrong dossier sent');v15MediaAppt='a';mode='ok';await Promise.all([v15UploadMedia(),v15UploadMedia()]);if(calls.length!==2||calls.some(c=>c[1].appt_id!=='a'||c[1].kind!=='avant'||c[1].publish_gallery))throw Error('flags changed or duplicate');calls=[];mode='bad';fields.v15MediaKind.value='avant';fields.v15PublishGallery.checked=false;await v15UploadMedia();if(calls.length!==1||input.value!=='')throw Error('ambiguous upload retried');calls=[];confirms=false;await v15ToggleMedia(row.id,'publish');if(calls.length)throw Error('public without confirmation');confirms=true;await v15ToggleMedia(row.id,'publish');if(calls.length!==1||!calls[0][1].publish_gallery||Object.hasOwn(calls[0][1],'share_client'))throw Error('changed unrelated flag');return true}`)(mediaOptions,mediaId);
+ assert.equal(await run(),true);console.log('PASS : photo bloquée si dossier changé, paramètres figés, double clic et réponse ambiguë protégés, publication explicite.');
+}
+testMediaScope().catch(e=>{console.error(e);process.exitCode=1});
