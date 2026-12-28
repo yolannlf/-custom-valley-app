@@ -207,3 +207,26 @@ async function testNotificationScope(){
  assert.equal(reloader.run(false),'');const fresh=new URL(reloader.run(true));assert.equal(fresh.origin,'https://example.invalid');assert.equal(fresh.pathname,'/-custom-valley-app/');assert.equal(fresh.searchParams.get('foo'),'1');assert.ok(fresh.searchParams.has('cvupdate'));assert.equal(fresh.searchParams.has('cvsync'),false);assert.equal(fresh.hash,'');console.log('PASS : notifications restreintes à l’application, formulaires préservés et actualisation explicite.');
 }
 testNotificationScope().catch(e=>{console.error(e);process.exitCode=1});
+
+
+const calBuild=get('cvNightCalendarBuild'),calEntries=get('cvNightCalendarAppointments'),calUid=get('cvNightCalendarUid'),calText=get('cvNightCalendarText');
+assert.equal(calText('A,B;C\\D\r\nATTENDEE:bad'),'A\\,B\\;C\\\\D\\nATTENDEE:bad');
+const cal=calBuild([{uid:calUid('a'),start:'2026-12-29T09:30:00+01:00',end:'2026-12-29T10:30:00+01:00',title:'É'.repeat(80),note:'Ligne\r\nATTENDEE:bad'},{uid:calUid('a'),start:'2026-12-29T09:30:00+01:00',end:'2026-12-29T10:30:00+01:00'},{uid:'injection\r\nATTENDEE:bad',start:'2026-12-29T09:30:00+01:00',end:'2026-12-29T10:30:00+01:00'}],at);
+assert.equal(cal.count,1);assert.equal(cal.skipped,2);assert.ok(cal.text.includes('DTSTART:20261229T083000Z'));assert.ok(!cal.text.includes('\r\nATTENDEE:'));assert.ok(cal.text.split('\r\n').every(l=>Buffer.byteLength(l,'utf8')<=75));assert.ok(cal.text.includes('\r\n '));
+const book={id:'site-rdv-X',siteSubmissionId:'X',status:'Confirmé',clientId:'c',service:'Film',date:'2027-01-03T09:30:00+01:00',duration:2},twin={...book,id:'alias'},closed={...book,id:'closed',siteSubmissionId:'closed',status:'Annulé'},badDate={...book,id:'bad',siteSubmissionId:'bad',date:'bad'};
+const calRows=calEntries({appts:[book,twin,closed,badDate],clients:[{id:'c',name:'Test'}]},at);assert.equal(calRows.events.length,1);assert.equal(calRows.skipped,1);assert.equal(calEntries({appts:[book,twin]},at,twin.id).events[0].uid,calRows.events[0].uid);assert.equal(calEntries({appts:[book,{...twin,duration:3}]},at).skipped,1);assert.equal(calEntries({appts:Array.from({length:60},(_,i)=>({...book,id:'manual-'+i,siteSubmissionId:'',date:new Date(Date.parse(book.date)+i*86400000).toISOString()}))},at).events.length,60);
+console.log('PASS : export calendrier complet, heures UTC, caractères échappés, repli UTF-8 et doublons exclus.');
+
+
+const reconcile=get('cvNightReconcileReminders'),remAt=Date.parse('2026-12-27T00:00:00Z'),rAppt={id:'a',status:'Confirmé',service:'Film',clientId:'c',date:'2026-12-30T09:30:00+01:00'},rPros={id:'pr',name:'Test',stage:'Nouveau',followup:'2026-12-29'},rManual={id:'manual',title:'Manuel',at:'2027-01-03T08:00:00Z',auto:false,done:false};
+let rSeq=0,rId=()=>String(++rSeq),rSnap={settings:{notifications:true,apptReminderHours:24,secondReminderHours:2},appts:[rAppt],prospects:[rPros],clients:[{id:'c',name:'Test'}],reminders:[rManual],alertLog:[]};
+let rFirst=reconcile(rSnap,remAt,rId);assert.equal(rFirst.reminders.length,4);assert.equal(rSnap.reminders.length,1);const r24=rFirst.reminders.find(r=>r.key==='appt:a:24');assert.equal(r24.at,'2026-12-29T08:30:00.000Z');assert.equal(reconcile({...rSnap,...rFirst},remAt,rId).reminders.length,4);
+let rMoved=reconcile({...rSnap,...rFirst,appts:[{...rAppt,date:'2027-01-05T14:30:00+01:00'}],alertLog:['notif:'+r24.id]},remAt,rId);assert.equal(rMoved.reminders.find(r=>r.id===r24.id).at,'2027-01-04T13:30:00.000Z');assert.ok(!rMoved.alertLog.includes('notif:'+r24.id));assert.equal(rMoved.reminders.filter(r=>!r.done).length,4);
+let rCancelled=reconcile({...rSnap,...rMoved,appts:[{...rAppt,status:'Annulé'}],prospects:[{...rPros,stage:'Gagné'}]},remAt,rId);assert.equal(rCancelled.reminders.filter(r=>!r.done).length,1);assert.equal(rCancelled.reminders.find(r=>r.id==='manual'),rManual);
+const rChangedFollowup=reconcile({...rSnap,...rFirst,prospects:[{...rPros,followup:'2027-01-10'}]},remAt,rId);assert.equal(rChangedFollowup.reminders.filter(r=>r.type==='relance'&&!r.done).length,1);assert.ok(rChangedFollowup.reminders.find(r=>r.key==='pros:pr:2026-12-29').cvObsolete);
+const rClosed=reconcile({...rSnap,...rFirst,appts:[{...rAppt,status:'Terminé'}]},remAt,rId);assert.ok(!rClosed.reminders.some(r=>r.type==='rdv'&&!r.done));
+const rDuplicate=reconcile({...rSnap,...rFirst,reminders:[...rFirst.reminders,{...r24,id:'dup',done:true}]},remAt,rId);assert.equal(rDuplicate.reminders.filter(r=>r.key==='appt:a:24'&&!r.done).length,0);
+const rAliasSnap={...rSnap,appts:[{...rAppt,id:'site-rdv-X',siteSubmissionId:'X'},{...rAppt,id:'alias',siteSubmissionId:'X'}],prospects:[],reminders:[]};assert.equal(reconcile(rAliasSnap,remAt,rId).reminders.length,2);
+assert.equal(reconcile({...rSnap,settings:{notifications:false}},remAt,rId).reminders.length,1);
+assert.equal(reconcile({...rSnap,appts:[],prospects:[{...rPros,followup:'2027-02-31'}]},remAt,rId).reminders.length,1);
+console.log('PASS : rappels internes recalés, annulations, échéances prospect, dates invalides et doublons.');
