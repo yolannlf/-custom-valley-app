@@ -1,4 +1,12 @@
 
+/* User-entered amounts are exact cents; historic values remain untouched. */
+function cvNightFinanceInputCents(value){
+ const raw=String(value??'').trim(),m=raw.match(/^(?:(\d+)(?:[.,](\d{0,2}))?|[.,](\d{1,2}))$/);if(!m)return null;
+ const cent=Number((m[1]||'0')+(m[2]||m[3]||'').padEnd(2,'0'));
+ return Number.isSafeInteger(cent)&&cent>=0?cent:null
+}
+
+
 /* Do not orphan the financial ledger, an accepted quote, or signed reception records. */
 function cvNightAppointmentDeleteIds(snapshot,id){const group=cvNightFinanceGroupFor(snapshot?.appts||[],id);return group?.ids||[String(id)]}
 function cvNightAppointmentDeleteBlock(snapshot,id){
