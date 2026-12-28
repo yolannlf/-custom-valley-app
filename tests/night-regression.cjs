@@ -304,3 +304,6 @@ async function testExpenseGuard(){
  const run=new Function('cvNightFinanceInputCents',mock+html.slice(start,end)+";return async function(){await addExp();if(saves)throw Error('empty label');el.value='Test';eam.value='1.005';await addExp();if(saves)throw Error('subcent expense');eam.value='10.01';await Promise.all([addExp(),addExp()]);if(saves!==1||state.expenses.length!==1||state.expenses[0].amount!==10.01)throw Error('duplicate expense');return true}")(paymentInputCents);assert.equal(await run(),true);console.log('PASS : montants au centime, activation explicite des règlements et dépenses anti-double clic.');
 }
 testExpenseGuard().catch(e=>{console.error(e);process.exitCode=1});
+
+assert.equal(get('cvNightQuickCounts')({stock:[{id:'arc',qty:0,min:2,archivedAt:'old'},{id:'valid',qty:4,min:2},{id:'bad',qty:'invalid',min:1}]},[]).stock,1);
+console.log('PASS : le raccourci de stock respecte les archives et les alertes réelles.');
