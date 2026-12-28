@@ -252,7 +252,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 }
 
 </style><link rel="stylesheet" href="crm-v19.css?v=1">
-<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=6"></script><script src="crm-v19.js?v=25"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=3"></script><script src="cv-night-planning.js?v=9"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=5"></script><script src="cv-night-reorder.js?v=2"></script><script src="cv-night-finance.js?v=8"></script><script src="cv-night-materials.js?v=1"></script>
+<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=6"></script><script src="crm-v19.js?v=26"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=3"></script><script src="cv-night-planning.js?v=9"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=5"></script><script src="cv-night-reorder.js?v=2"></script><script src="cv-night-finance.js?v=8"></script><script src="cv-night-materials.js?v=1"></script>
 <script src="cv-night-security.js?v=6"></script>
 <script src="cv-night-backup.js?v=1"></script>
 </head>
@@ -305,7 +305,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 <div id="mb" class="sheetbg hide" onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
 <script>
 
-let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 04h54';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 04h57';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const localDateKey=(value=new Date())=>{let d=value instanceof Date?value:new Date(value);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},todayKey=()=>localDateKey(),monthKey=()=>todayKey().slice(0,7),isoNow=()=>new Date().toISOString(),fmtDate=x=>new Date(x).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}),fmtDT=x=>new Date(x).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[c]));
 function blank(){return{version:VERSION,createdAt:isoNow(),clients:[],appts:[],stock:[],stockMovements:[],payments:[],expenses:[],quotes:[],prospects:[],services:defaultServices(),activity:[],reminders:[],alertLog:[],settings:{monthlyGoal:7000,autoLockMin:0,company:'Custom Valley',legalName:'',legalForm:'',capital:'',rcs:'',website:'customvalley.fr',phone:'0781479693',email:'contact@customvalley.fr',instagram:'@customvalley.fr',lastBackup:null,notifications:true,apptReminderHours:24,secondReminderHours:2,smartAssistant:true,laborRate:50,materialMarkup:25,defaultDepositPercent:0,quoteValidity:30,address:'',siret:'',vatMode:'unknown',vatRate:0,vatNote:'',paymentTerms:'Solde à la livraison du véhicule.',voiceReplies:true,voiceName:'',voiceRate:.94,lastQuoteNumber:0}}}
 function defaultServices(){return[
@@ -1463,7 +1463,7 @@ function v163RenderGmail(){moreTitle.textContent='Clients & prospects Gmail';mor
  moreBody.innerHTML=`${g.lastError&&g.connected?`<div class="notice"><b>Gmail connecté, actualisation à vérifier</b><div class="sub">${esc(g.lastError)}</div></div>`:''}<div class="card ${g.connected?'syncgood':'syncwarn'}" style="margin-top:${g.lastError&&g.connected?'10':'0'}px"><div class="row"><div><b>✉️ ${esc(g.account||'customvalley1@gmail.com')}</b><div class="sub">${all.length} contact${all.length>1?'s':''} unique${all.length>1?'s':''} · ${messages} message${messages>1?'s':''} regroupé${messages>1?'s':''}</div></div><span class="gmail-badge" style="flex:0"><i class="gmail-dot ${g.connected?'ok':''}"></i>${g.connected?'Connecté':'À connecter'}</span></div>${g.lastSync?`<div class="tiny" style="margin-top:8px">Dernière synchronisation : ${fmtDT(g.lastSync)}</div>`:''}</div>${g.connected?`<button class="primary full" style="margin-top:10px" onclick="v16GmailSync(false)">↻ Actualiser et retrier</button>`:`<div class="notice" style="margin-top:10px"><b>Connexion Gmail nécessaire</b><div class="sub">Autorise une fois le serveur sécurisé Custom Valley pour afficher les contacts.</div><div style="height:10px"></div><button class="primary full" onclick="v16ConnectGmail()">Connecter Gmail à l’application</button></div>`}<div class="readybox" style="margin-top:10px"><b>✓ Anti-doublon activé</b><div class="sub">Un expéditeur = une seule fiche. L’adresse e-mail, puis le téléphone et le nom servent à reconnaître les clients et prospects déjà enregistrés.</div></div><div class="sectionline"><b>Contacts commerciaux</b><span class="pill" style="flex:0">${all.length}</span></div><div class="chips"><button class="chip ${v163ContactFilter==='all'?'on':''}" onclick="v163ContactFilter='all';renderMore()">Tous ${all.length}</button><button class="chip ${v163ContactFilter==='todo'?'on':''}" onclick="v163ContactFilter='todo';renderMore()">À traiter ${all.filter(x=>x.unread||x.kind!=='client').length}</button><button class="chip ${v163ContactFilter==='new'?'on':''}" onclick="v163ContactFilter='new';renderMore()">Nouveaux ${count('new')}</button><button class="chip ${v163ContactFilter==='prospect'?'on':''}" onclick="v163ContactFilter='prospect';renderMore()">Prospects ${count('prospect')}</button><button class="chip ${v163ContactFilter==='client'?'on':''}" onclick="v163ContactFilter='client';renderMore()">Clients ${count('client')}</button></div><div class="list">${shown.map(v163ContactCard).join('')||`<div class="mkt-empty"><div class="ico">👤</div>${g.connected?'Aucun contact dans ce filtre.':'Connecte Gmail pour afficher les clients et prospects.'}</div>`}</div>${data.hidden?`<div class="tiny" style="text-align:center;margin-top:12px">${data.hidden} e-mail${data.hidden>1?'s':''} automatique${data.hidden>1?'s':''} masqué${data.hidden>1?'s':''} (notifications, newsletters ou no-reply).</div>`:''}<button class="ghost full" style="margin-top:12px" onclick="v16GmailDemo()">Voir un exemple de réponse RDV</button>`;bindIds(moreBody)}
 v16RenderGmail=v163RenderGmail;
 function v163ProspectKey(p){if(p?.cvContactDistinct&&p.id)return'id:'+p.id;let email=v163RecordEmail(p),phone=v163Phone(p.phone);if(email)return`email:${email}`;if(phone)return`phone:${phone}`;if(String(p.source||'').toLowerCase()==='gmail'&&v163NormText(p.name))return`gmail:${v163NormText(p.name)}`;return`id:${p.id}`}
-function v163UniqueProspectGroups(){let map=new Map();for(const p of state.prospects||[]){let k=v163ProspectKey(p),g=map.get(k);if(!g)map.set(k,{record:p,records:[p]});else{g.records.push(p);g.record=v163Newest(g.record,p)}}return[...map.values()]}
+function v163UniqueProspectGroups(){return cv19ContactDisplayGroups(state.prospects||[],'prospect')}
 function v163RenderProspects(){moreTitle.textContent='Prospects';moreAdd.textContent='+ Prospect';moreAdd.classList.remove('hide');moreAdd.onclick=()=>modal('prospect');let groups=v163UniqueProspectGroups().sort((a,b)=>String(a.record.followup||'9999').localeCompare(String(b.record.followup||'9999'))),stages=['Nouveau','À chiffrer','Devis envoyé','Relance','Gagné','Perdu'];moreBody.innerHTML=`<div class="notice"><b>✓ Affichage sans doublon</b><div class="sub">Les anciennes fiches identiques sont regroupées à l’écran sans supprimer leur historique.</div></div><div class="tabbar" style="margin-top:10px">${stages.map(s=>`<span class="pill">${esc(s)} ${groups.filter(g=>g.record.stage===s).length}</span>`).join('')}</div><div class="sectionline"><b>Pipeline unique</b><span class="pill" style="flex:0">${groups.length}</span></div><div class="list">${groups.map(g=>{let p=g.record;return`<div class="item click" onclick="modal('prospectView','${p.id}')"><div class="row"><div><b>${esc(p.name||p.vehicle||'Prospect')}</b><div class="sub">${esc(p.service||'Prestation à préciser')} · ${esc(p.source||'Source inconnue')}</div>${v163RecordEmail(p)?`<div class="tiny">${esc(v163RecordEmail(p))}</div>`:''}</div><div class="right" style="flex:0">${p.estimate?`<b>${euro(p.estimate)}</b>`:''}<span class="status ${statusClass(p.stage)}">${esc(p.stage)}</span></div></div>${g.records.length>1?`<div class="tiny" style="margin-top:7px">${g.records.length} anciennes fiches regroupées</div>`:''}${p.followup?`<div class="sub">Relance : ${fmtDate(p.followup)}</div>`:''}</div>`}).join('')||empty('Aucun prospect')}</div>`;bindIds(moreBody)}
 const v163BaseRenderMore=renderMore;
 renderMore=function(){if(activeMore==='prospects')return v163RenderProspects();return v163BaseRenderMore()};
@@ -1587,7 +1587,8 @@ function v165DeletedProspectKey(m){
  let email=v163MessageEmail(m),phone=v163MessagePhone(m),name=v163NormText(v163MessageName(m));
  return email?`email:${email}`:phone?`phone:${phone}`:name?`gmail:${name}`:''
 }
-function v165ProspectSuppressed(m){let key=v165DeletedProspectKey(m);return key&&state.settings.deletedProspectKeys[key]}
+function v165ExactDeletedProspectKey(m){return cv19ProspectSuppressionKey({name:v163MessageName(m),email:v163MessageEmail(m),phone:v163MessagePhone(m)})}
+function v165ProspectSuppressed(m){let key=v165DeletedProspectKey(m),exact=v165ExactDeletedProspectKey(m);return Boolean(m?.id&&state.settings.deletedProspectKeys['msg:'+String(m.id)]||exact&&state.settings.deletedProspectKeys[exact]||key&&state.settings.deletedProspectKeys[key])}
 const v165BaseEnsureProspect=v163EnsureProspect;
 v163EnsureProspect=function(m,stage='Nouveau',force=false){
  let found=v163FindContact(m);
@@ -1597,10 +1598,11 @@ v163EnsureProspect=function(m,stage='Nouveau',force=false){
 };
 async function v165DeleteProspect(id){
  let p=(state.prospects||[]).find(x=>String(x.id)===String(id));if(!p)return;
- let key=v163ProspectKey(p),same=(state.prospects||[]).filter(x=>v163ProspectKey(x)===key),name=p.name||p.vehicle||'ce prospect';
+ const groups=v163UniqueProspectGroups(),group=groups.find(g=>g.records.some(x=>String(x.id)===String(id)));if(!group)return;let key=v163ProspectKey(p),same=group.records,name=p.name||p.vehicle||'ce prospect';
  if(!confirm(`Supprimer ${name} ?\n\n${same.length>1?`${same.length} fiches regroupées seront supprimées.`:'Sa fiche prospect sera supprimée.'}\nSes mails Gmail seront conservés.`))return;
  let ids=new Set(same.map(x=>x.id));state.prospects=state.prospects.filter(x=>!ids.has(x.id));
- if(key&&!key.startsWith('id:'))state.settings.deletedProspectKeys[key]=isoNow();
+ const exactKey=cv19ProspectSuppressionKey(p);if(exactKey&&!group.ambiguous&&!state.clients.some(c=>cv19ContactIdentityPair(c,p).shared)&&!(state.prospects||[]).some(x=>cv19ProspectSuppressionKey(x)===exactKey))state.settings.deletedProspectKeys[exactKey]=isoNow();
+ for(const row of same)for(const mid of [row.gmailMessageId,...(row.gmailMessageIds||[])].filter(Boolean))state.settings.deletedProspectKeys['msg:'+String(mid)]=isoNow();
  addActivity('prospect','Prospect supprimé',`${name} · ${same.length} fiche${same.length>1?'s':''}`);
  await save();closeM();if(activeMore==='prospects')renderMore()
 }
@@ -1616,12 +1618,12 @@ modal=function(t,arg){
 const v165BaseRenderProspects=v163RenderProspects;
 v163RenderProspects=function(){
  v165BaseRenderProspects();let n=moreBody.querySelector('.notice .sub');
- if(n)n.textContent='Les doublons sont regroupés. Le bouton Supprimer efface toutes les anciennes fiches identiques sans toucher aux mails Gmail.'
+ if(n)n.textContent='Les fiches compatibles sont regroupées. Les coordonnées communes mais contradictoires restent séparées. Les mails Gmail sont conservés.'
 };
 const v165BaseGmailProspect=v16GmailProspect;
 v16GmailProspect=async function(id){
  let m=(state.gmail?.messages||[]).find(x=>String(x.id)===String(id)),key=m&&v165DeletedProspectKey(m);
- if(key)delete state.settings.deletedProspectKeys[key];
+ if(key)delete state.settings.deletedProspectKeys[key];if(m){const exact=v165ExactDeletedProspectKey(m);if(exact)delete state.settings.deletedProspectKeys[exact]}if(m?.id)delete state.settings.deletedProspectKeys['msg:'+String(m.id)];
  return v165BaseGmailProspect(id)
 };
 v16CreateGmailDraft=async function(id){
@@ -1648,9 +1650,9 @@ const v17BaseBoot=boot,v17BaseModal=modal;
 function v17Norm(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9@.+]/g,'')}
 function v17Phone(value){let d=String(value??'').replace(/\D/g,'');if(d.startsWith('0033')&&d.length===13)d='0'+d.slice(4);else if(d.startsWith('33')&&d.length===11)d='0'+d.slice(2);return d.length>=7?d:''}
 function v17ClientKey(c){if(c?.cvContactDistinct&&c.id)return'id:'+c.id;let email=String(c?.email||'').trim().toLowerCase(),phone=v17Phone(c?.phone),name=v17Norm(c?.name),vehicle=v17Norm(c?.vehicle);return email?`email:${email}`:phone?`phone:${phone}`:name?`name:${name}|${vehicle}`:`id:${c?.id||uid()}`}
-function v17ClientGroups(){let map=new Map();for(const c of state.clients||[]){let key=v17ClientKey(c),group=map.get(key);if(!group){group={key,record:c,records:[c]};map.set(key,group)}else{group.records.push(c);let score=x=>['name','phone','email','address','vehicle','plate','notes'].reduce((n,k)=>n+(x?.[k]?1:0),0);if(score(c)>score(group.record))group.record=c}}return[...map.values()]}
-function v17ClientToken(group){return encodeURIComponent(group.key)}
-function v17ClientGroup(token){let key='';try{key=decodeURIComponent(token)}catch(e){key=token}return v17ClientGroups().find(g=>g.key===key)}
+function v17ClientGroups(){return cv19ContactDisplayGroups(state.clients||[],'client')}
+function v17ClientToken(group){return encodeURIComponent(group.key).replaceAll("'",'%27')}
+function v17ClientGroup(token){let key='';try{key=decodeURIComponent(token)}catch(e){key=token}const groups=v17ClientGroups(),exact=groups.find(g=>g.key===key);if(exact)return exact;const legacy=groups.filter(g=>g.records.some(c=>v17ClientKey(c)===key));return legacy.length===1?legacy[0]:undefined}
 function v17ProspectGroups(){return typeof v163UniqueProspectGroups==='function'?v163UniqueProspectGroups():(state.prospects||[]).map(record=>({record,records:[record]}))}
 function v17GmailGroups(){try{return typeof v163GmailData==='function'?v163GmailData().list:[]}catch(e){return[]}}
 
