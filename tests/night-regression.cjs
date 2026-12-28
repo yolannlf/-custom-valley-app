@@ -146,3 +146,24 @@ async function testContactCreation(){
  assert.equal(await run(),true);console.log('PASS : contrôle qualité privé, validation contacts, identités ambiguës et double clic.');
 }
 testContactCreation().catch(e=>{console.error(e);process.exitCode=1});
+
+const fgroups=get('cvNightFinanceBookingGroups'),fGroupFor=get('cvNightFinanceGroupFor');
+const aliasA={id:'site-rdv-X',siteSubmissionId:'X',clientId:'c',price:100,status:'Terminé',date:'2026-12-28T09:30:00Z',service:'Film'},aliasB={...aliasA,id:'alias-X'};
+const aliasPay=[{id:'one',apptId:aliasA.id,amount:30,date:'2026-12-28T09:30:00Z'},{id:'two',apptId:aliasB.id,amount:40,date:'2026-12-28T09:30:00Z'},{id:'refund',apptId:aliasB.id,amount:5,type:'Remboursement',date:'2026-12-28T09:30:00Z'}];
+const aliased=finance({appts:[aliasA,aliasB],clients:[{id:'c',name:'Test'}],payments:aliasPay},'all','',at);assert.equal(aliased.aliasGroups,1);assert.equal(aliased.totalDue,3500);assert.equal(aliased.dues.length,1);assert.equal(aliased.net,6500);assert.equal(aliased.uncertainGroups.length,0);
+const incoherent=finance({appts:[aliasA,{...aliasB,price:150,clientId:'different'}],payments:aliasPay},'all','',at);assert.equal(incoherent.totalDue,0);assert.equal(incoherent.uncertainGroups.length,1);assert.ok(incoherent.uncertainGroups[0].issues.includes('prix différents'));assert.ok(incoherent.uncertainGroups[0].issues.includes('clients différents'));assert.equal(incoherent.net,6500);
+const group=fgroups([aliasA,aliasB]);assert.equal(group.length,1);assert.equal(group[0].members.length,2);assert.equal(fGroupFor([aliasA,aliasB],aliasB.id).price,10000);
+const paidSource=html.slice(html.indexOf('function cvNightSignedPaymentCents('),html.indexOf('function payMonth(',html.indexOf('function cvNightSignedPaymentCents(')));const outSource=html.slice(html.indexOf('function v171OutstandingAppts('),html.indexOf('function v171PaymentClient(',html.indexOf('function v171OutstandingAppts(')));
+const realDue=new Function('cvNightFinanceBookingGroups','cvNightFinanceGroupFor', "let state={appts:[],payments:[]};"+paidSource+outSource+";return {set:(appts,payments)=>{state={appts,payments}},paid:paymentsFor,due:apptDue,list:v171OutstandingAppts,sum:cvNightGlobalDue}")(fgroups,fGroupFor);
+realDue.set([aliasA,aliasB],aliasPay);assert.equal(realDue.paid(aliasA.id),65);assert.equal(realDue.paid(aliasB.id),65);assert.equal(realDue.due(aliasA),35);assert.equal(realDue.list().length,1);assert.equal(realDue.sum(),35);
+realDue.set([aliasA,{...aliasB,price:150}],aliasPay);assert.equal(realDue.list().length,0);assert.equal(realDue.sum(),0);
+const memberGuardFinance=new Function('cvNightSignedPaymentCents','cvNightFinanceGroupFor',html.slice(memberSafeStart,memberSafeEnd)+';return cvNightMemberPaymentWithinDue')(p=>p.type==='Remboursement'?-Math.round(Number(p.amount)*100):Math.round(Number(p.amount)*100),fGroupFor);
+assert.ok(memberGuardFinance({appts:[aliasA,aliasB],payments:aliasPay},{apptId:aliasA.id,amount:35,type:'Paiement'},null));assert.ok(!memberGuardFinance({appts:[aliasA,aliasB],payments:aliasPay},{apptId:aliasB.id,amount:35.01,type:'Paiement'},null));assert.ok(!memberGuardFinance({appts:[aliasA,{...aliasB,price:150}],payments:aliasPay},{apptId:aliasA.id,amount:1,type:'Paiement'},null));
+const cross=ledger([{id:'c'}],[aliasA,{...aliasB,clientId:'different'}],[],aliasPay,signedCent);assert.equal(cross.uncertain,1);assert.equal(cross.finished,0);assert.equal(cross.net,3000);assert.equal(cross.rows.length,1);
+async function testPaymentCreation(){
+ const a=html.indexOf('let cvNightPaymentSaving=false;'),b=html.indexOf('async function addExp(',a),body=html.slice(a,b);
+ const mock="let state={payments:[]},pam={value:'0.001'},pa={value:'a'},ptype={value:'Paiement'},method={value:'CB'},pnote={value:''},conflict=false,saves=0,counter=0;function apptBy(){return{id:'a',price:100}}function alert(){}function cvNightGroupedAppointment(){return conflict?{conflict:true,issues:['test']}:null}function apptDue(){return 30}function modal(){}function euro(x){return x}function uid(){return 'p'+(++counter)}function isoNow(){return new Date().toISOString()}function v171PaymentClient(){return 'Test'}function addActivity(){}function closeM(){}async function save(){saves++;await Promise.resolve()}";
+ const run=new Function(mock+body+";return async function(){await addPay();if(saves)throw Error('rounded zero accepted');pam.value='20';conflict=true;await addPay();if(saves)throw Error('conflicting payment accepted');conflict=false;pam.value='30.01';await addPay();if(saves)throw Error('overpayment accepted');pam.value='30';await Promise.all([addPay(),addPay()]);if(saves!==1||state.payments.length!==1)throw Error('duplicate payment');return true}")();
+ assert.equal(await run(),true);console.log('PASS : soldes globaux par alias, dossiers conflictuels exclus et encaissements protégés.');
+}
+testPaymentCreation().catch(e=>{console.error(e);process.exitCode=1});
