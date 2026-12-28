@@ -1,7 +1,7 @@
 let cvNightPlanningQuery='',cvNightPlanningStatus='all';
 function cvNightPlanningFilterRows(snapshot,rows,query='',status='all'){
  const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),tokens=norm(query).split(' ').filter(Boolean),clients=new Map((snapshot?.clients||[]).filter(c=>c?.id).map(c=>[String(c.id),c]));
- return (rows||[]).filter(a=>{if(status!=='all'&&a.status!==status)return false;if(!tokens.length)return true;const c=clients.get(String(a.clientId||''))||{},hay=norm([a.vehicle,a.service,a.clientName,c.name,c.plate,c.phone,a.date].filter(Boolean).join(' ')),compact=hay.replace(/ /g,'');return tokens.every(t=>hay.includes(t)||compact.includes(t))});
+ return (rows||[]).filter(a=>{if(status!=='all'&&a.status!==status)return false;if(!tokens.length)return true;const c=clients.get(String(a.clientId||''))||{},hay=norm([a.vehicle,a.service,a.clientName,c.name,a.plate||a.siteBookingDetails?.Plaque||c.plate,c.phone,a.date].filter(Boolean).join(' ')),compact=hay.replace(/ /g,'');return tokens.every(t=>hay.includes(t)||compact.includes(t))});
 }
 function cvNightPlanningFilters(){
  if(memberMode||!state)return;const page=document.getElementById('planning'),tabs=page?.querySelector('#planTabs');if(!tabs||!page.classList.contains('on'))return;
