@@ -15,7 +15,7 @@ for(const m of html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)){if(!/^(?
 const get=name=>sandbox[name];const at=Date.parse('2026-12-27T23:00:00+01:00');
 const customer={id:'c1',name:'Élodie <Test>',phone:'+33 6 12 34 56 78',email:'exemple@example.invalid',vehicle:'BMW 330d',plate:'AB-123-CD'};
 const quote={id:'q1',clientId:'c1',number:'DEV-001',clientName:'Élodie <Test>',status:'Envoyé',date:'2026-12-20T08:00:00+01:00',validUntil:'2026-12-31T08:00:00+01:00',total:100,depositAmount:25};
-const snapshot={clients:[customer],appts:[{id:'a1',clientId:'c1',vehicle:'BMW 330d',service:'Vitres teintées',status:'Confirmé',date:'2026-12-28T09:30:00+01:00',duration:2}],prospects:[{id:'p1',name:'Prospect test',stage:'Nouveau',service:'Covering'}],quotes:[quote],stock:[{qty:1,min:2}]};
+const snapshot={clients:[customer],appts:[{id:'a1',clientId:'c1',vehicle:'BMW 330d',service:'Vitres teintées',status:'Confirmé',date:'2026-12-28T09:30:00+01:00',duration:2}],prospects:[{id:'p1',name:'Prospect test',stage:'Nouveau',service:'Covering'}],quotes:[quote],stock:[{id:'stock-test',qty:1,min:2}]};
 const search=get('cvNightSearchRows');
 assert.equal(search(snapshot,'elodie').length,3);assert.equal(search(snapshot,'AB123CD').length,2);assert.equal(search(snapshot,'DEV001').length,1);assert.equal(search(snapshot,'inconnu').length,0);assert.equal(search(snapshot,'é').length,0);assert.equal(search(snapshot,'elodie').find(x=>x.kind==='Client').label,customer.name);
 const contact=get('cv19ContactMatches');
@@ -305,5 +305,6 @@ async function testExpenseGuard(){
 }
 testExpenseGuard().catch(e=>{console.error(e);process.exitCode=1});
 
+assert.equal(get('cvNightQuickCounts')({stock:[{qty:0,min:2}]},[]).stock,0);
 assert.equal(get('cvNightQuickCounts')({stock:[{id:'arc',qty:0,min:2,archivedAt:'old'},{id:'valid',qty:4,min:2},{id:'bad',qty:'invalid',min:1}]},[]).stock,1);
 console.log('PASS : le raccourci de stock respecte les archives et les alertes réelles.');
