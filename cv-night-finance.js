@@ -75,6 +75,43 @@ function cvNightFinancePaymentChoices(snapshot,type){
  });
 }
 
+/* Appointment-level view of the existing cash journal. Nothing is paid or posted here. */
+function cvNightAppointmentFinanceOverview(snapshot,id){
+ const group=cvNightFinanceGroupFor(snapshot?.appts||[],id);
+ if(!group)return{price:null,paid:null,due:null,rows:[],issues:['Rendez-vous introuvable.'],quoteOnly:0,canReceive:false,canRefund:false};
+ const ids=new Set(group.ids),quoteIds=new Set(group.members.map(a=>String(a.quoteId||'')).filter(Boolean)),all=snapshot?.payments||[],linked=all.filter(p=>ids.has(String(p?.apptId||''))),issues=[...group.issues],seen=new Set(),counts=new Map();
+ for(const p of all)if(p?.id){const key=String(p.id);counts.set(key,(counts.get(key)||0)+1)}
+ const rows=[],quoteOnly=new Set();let net=0,gross=0,refunds=0,bad=false;
+ for(const p of all)if(!p?.apptId&&p?.quoteId&&quoteIds.has(String(p.quoteId))&&p.id)quoteOnly.add(String(p.id));
+ for(const p of linked){const key=String(p?.id||'');if(!key||counts.get(key)>1){bad=true;if(key&&seen.has(key))continue;if(key)seen.add(key);rows.push({id:key,type:String(p?.type||'Paiement'),date:p?.date,method:String(p?.method||'Autre'),value:null,unverified:true});continue}
+  const cents=cvNightFinanceCents(p.amount),isRefund=p.type==='Remboursement';if(cents===null){bad=true;rows.push({id:key,type:String(p?.type||'Paiement'),date:p?.date,method:String(p?.method||'Autre'),value:null,unverified:true});continue}
+  const value=isRefund?-cents:cents;net+=value;if(isRefund)refunds+=cents;else gross+=cents;if(!Number.isSafeInteger(net)||!Number.isSafeInteger(gross)||!Number.isSafeInteger(refunds))bad=true;
+  rows.push({id:key,type:String(p.type||'Paiement'),date:p.date,method:String(p.method||'Autre'),value,unverified:false})
+ }
+ rows.sort((a,b)=>(Date.parse(b.date)||0)-(Date.parse(a.date)||0));
+ if(bad)issues.push('Mouvement dupliqué, incomplet ou montant invalide : vérifie le journal des règlements.');
+ if(!bad&&net<0)issues.push('Remboursements supérieurs aux encaissements.');
+ if(!bad&&group.price!==null&&net>group.price)issues.push('Encaissement net supérieur au prix prévu.');
+ const price=group.conflict?null:group.price,paid=bad?null:net,limitOk=!group.conflict&&!bad&&net>=0,due=group.allCancelled||!limitOk||price===null||paid===null?null:Math.max(0,price-paid);
+ return{id:group.a.id,price,paid,due,rows,issues,quoteOnly:quoteOnly.size,cancelled:group.allCancelled,canReceive:limitOk&&quoteOnly.size===0&&!group.allCancelled&&due>0,canRefund:limitOk&&net>0,gross:bad?null:gross,refunds:bad?null:refunds};
+}
+function cvNightAppointmentFinanceControls(appt,after){
+ if(memberMode||!appt?.id||!after?.parentNode)return;
+ const info=cvNightAppointmentFinanceOverview(state,appt.id),section=document.createElement('section'),h=document.createElement('h3'),grid=document.createElement('div'),desc=document.createElement('p');
+ const money=c=>c===null?'À vérifier':new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(c/100);
+ section.className='cv19-contactcard cvm-finance';section.style.marginTop='12px';h.textContent='Règlements de la prestation';grid.className='cv19-ledger-grid';
+ for(const [label,value] of [['Prix prévu',money(info.price)],['Net enregistré',money(info.paid)],['Reste à recevoir',info.cancelled?'Annulé':money(info.due)]]){const cell=document.createElement('div'),small=document.createElement('small'),strong=document.createElement('b');small.textContent=label;strong.textContent=value;cell.append(small,strong);grid.append(cell)}
+ desc.className='sub';desc.textContent='Journal interne : aucun paiement bancaire déclenché. Les règlements qui ne sont pas explicitement rattachés au rendez-vous ne sont pas déduits.';
+ section.append(h,grid,desc);
+ if(info.gross!==null&&info.refunds!==null&&info.refunds>0){const p=document.createElement('p');p.className='sub';p.textContent='Encaissements '+money(info.gross)+' · remboursements '+money(info.refunds);section.append(p)}
+ if(info.quoteOnly){const p=document.createElement('p');p.className='notice';p.textContent=info.quoteOnly+' règlement(s) lié(s) seulement au devis, non déduit(s). Vérifie leur rattachement avant un nouvel encaissement.';section.append(p)}
+ if(info.issues.length){const p=document.createElement('p');p.className='notice';p.textContent=info.issues.join(' · ');section.append(p)}
+ if(info.rows.length){const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Voir les '+info.rows.length+' mouvement(s) du dossier';details.append(summary);for(const row of info.rows){const b=document.createElement(row.unverified?'div':'button'),left=document.createElement('span'),label=document.createElement('b'),sub=document.createElement('small'),amount=document.createElement('b');b.className='cv19-row';label.textContent=row.type;sub.textContent=[row.method,Number.isFinite(Date.parse(row.date))?new Date(row.date).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'}):'Date à vérifier'].join(' · ');left.append(label,sub);amount.textContent=money(row.value);b.append(left,amount);if(!row.unverified){b.type='button';b.onclick=()=>{const current=cvNightAppointmentFinanceOverview(state,appt.id);if(!current.rows.some(r=>r.id===row.id&&!r.unverified))return alert('Mouvement modifié. Rouvre la fiche.');modal('payEdit',row.id)}}details.append(b)}section.append(details)}
+ else{const p=document.createElement('p');p.className='sub';p.textContent='Aucun règlement rattaché à ce véhicule.';section.append(p)}
+ if(info.canReceive||info.canRefund){const b=document.createElement('button');b.type='button';b.className='ghost full';b.textContent=info.canReceive?'Enregistrer un règlement':'Enregistrer un remboursement';b.onclick=()=>{const current=cvNightAppointmentFinanceOverview(state,appt.id);if(!current.canReceive&&!current.canRefund)return alert('Solde modifié. Rouvre la fiche.');modal('pay',current.id)};section.append(b)}
+ after.after(section)
+}
+
 function cvNightFinanceReport(snapshot,period='all',query='',now=Date.now()){
  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
  const tokens=norm(query).split(' ').filter(Boolean);
