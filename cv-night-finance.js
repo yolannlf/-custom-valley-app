@@ -1,3 +1,22 @@
+
+/* Do not orphan the financial ledger, an accepted quote, or signed reception records. */
+function cvNightAppointmentDeleteIds(snapshot,id){const group=cvNightFinanceGroupFor(snapshot?.appts||[],id);return group?.ids||[String(id)]}
+function cvNightAppointmentDeleteBlock(snapshot,id){
+ const ids=new Set(cvNightAppointmentDeleteIds(snapshot,id)),appointments=(snapshot?.appts||[]).filter(a=>ids.has(String(a.id))),quoteIds=new Set(appointments.map(a=>String(a.quoteId||'')).filter(Boolean));
+ if((snapshot?.payments||[]).some(p=>ids.has(String(p.apptId||''))||quoteIds.has(String(p.quoteId||''))))return 'Des règlements sont liés à ce rendez-vous. Conserve-le dans l’historique ; utilise Annulé ou Livré selon sa situation.';
+ const intake=snapshot?.settings?.cvIntakes||{};
+ if([...ids].some(key=>Object.hasOwn(intake,key)&&!!intake[key]?.signed?.length))return 'Une fiche de réception signée est liée à ce rendez-vous. Conserve le dossier dans l’historique.';
+ if(quoteIds.size)return 'Ce rendez-vous est lié à un devis. Utilise Annulé ou Livré pour conserver son historique.';
+ return '';
+}
+function cvNightQuoteDeleteBlock(snapshot,id){
+ const q=(snapshot?.quotes||[]).find(x=>String(x.id)===String(id));if(!q)return '';
+ if(q.clientAcceptance||['Accepté','Payé'].includes(q.status))return 'Ce devis a été accepté. Conserve-le dans l’historique.';
+ if((snapshot?.payments||[]).some(p=>String(p.quoteId||'')===String(id))||(snapshot?.appts||[]).some(a=>String(a.quoteId||'')===String(id)))return 'Ce devis est lié à un rendez-vous ou à un règlement. Conserve son historique.';
+ if(q.portalToken||q.portalPublishedAt||q.publishedAt)return 'Ce devis possède un lien client publié. Conserve-le dans l’historique plutôt que de supprimer une éventuelle acceptation en ligne.';
+ return '';
+}
+
 /* Custom Valley — finances internes, période cohérente, aucun paiement ni export automatique. */
 function cvNightFinanceMonth(value){
  if(value==null||value==='')return '';const d=new Date(value);if(!Number.isFinite(d.getTime()))return '';
