@@ -27,9 +27,10 @@ function cvNightQuoteDeleteBlock(snapshot,id){
 }
 
 /* Custom Valley — finances internes, période cohérente, aucun paiement ni export automatique. */
+const CV_NIGHT_FINANCE_MONTH_FORMAT=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit'});
 function cvNightFinanceMonth(value){
  if(value==null||value==='')return '';const d=new Date(value);if(!Number.isFinite(d.getTime()))return '';
- const p=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit'}).formatToParts(d);
+ const p=CV_NIGHT_FINANCE_MONTH_FORMAT.formatToParts(d);
  return p.find(x=>x.type==='year')?.value+'-'+p.find(x=>x.type==='month')?.value;
 }
 /* A site booking may have several local aliases. Group only exact IDs/lead/submission aliases. */
@@ -40,10 +41,11 @@ function cvNightFinanceMovementSignature(row,kind){
  return JSON.stringify([kind,cents===null?'invalid:'+text(row?.amount):cents,Number.isFinite(date)?date:text(row?.date),text(row?.apptId),text(row?.quoteId),text(row?.clientId),text(row?.type||'Paiement'),text(row?.method||'Autre'),text(row?.category||'Autre'),text(row?.label),text(row?.note),text(row?.clientName),text(row?.portalSessionId),text(row?.provider)]);
 }
 function cvNightFinanceCanonicalMovements(input,kind='payment'){
- const groups=new Map(),rows=[],issues=[],duplicateIds=new Set(),issueIds=new Set(),invalidIds=new Set(),byAppointment=new Map(),quoteOnly=new Map(),affectedAppts=new Set(),affectedQuotes=new Set(),affectedClients=new Set();
+ const groups=new Map(),rows=[],issues=[],duplicateIds=new Set(),issueIds=new Set(),invalidIds=new Set(),byAppointment=new Map(),quoteOnly=new Map(),affectedAppts=new Set(),affectedQuotes=new Set(),affectedClients=new Set(),conflictingAppts=new Set(),conflictingQuotes=new Set(),invalidByAppt=new Map(),invalidByQuote=new Map();
  const safeInput=Array.isArray(input)?input:[];
  const affect=p=>{if(p?.apptId)affectedAppts.add(String(p.apptId));if(p?.quoteId)affectedQuotes.add(String(p.quoteId));if(p?.clientId)affectedClients.add(String(p.clientId))};
- const flag=(id,reason,variants)=>{issues.push({id,kind,reason,variants});if(id)issueIds.add(id);for(const p of variants)affect(p)};
+ const flag=(id,reason,variants)=>{issues.push({id,kind,reason,variants});if(id)issueIds.add(id);for(const p of variants){affect(p);if(p?.apptId)conflictingAppts.add(String(p.apptId));if(p?.quoteId)conflictingQuotes.add(String(p.quoteId))}};
+ const indexInvalid=(map,k,row)=>{if(!k)return;const id=String(k);if(!map.has(id))map.set(id,[]);map.get(id).push(row)};
  for(const row of safeInput){if(!row||typeof row!=='object'||Array.isArray(row)){flag('','Ligne de mouvement invalide',[{}]);continue}const id=String(row.id??'');if(!id.trim()||typeof row.id!=='string'&&typeof row.id!=='number'||id.length>500||/[\s<>\x22'&\x60]/.test(id)||['__proto__','constructor','prototype'].includes(id)){flag('','Identifiant absent ou invalide',[row]);continue}if(!groups.has(id))groups.set(id,[]);groups.get(id).push(row)}
  const confirmed=[],duplicatesById=new Map();
  let duplicateCount=0;
@@ -55,11 +57,11 @@ function cvNightFinanceCanonicalMovements(input,kind='payment'){
  const receipts=new Map();if(kind==='payment')for(const row of safeInput){const session=String(row?.portalSessionId||'');if(!session||!row?.id||!groups.has(String(row.id)))continue;if(!receipts.has(session))receipts.set(session,new Map());const group=receipts.get(session),id=String(row.id);if(!group.has(id))group.set(id,row)}
  for(const groups of receipts.values())if(groups.size>1){const variants=[...groups.values()];for(const row of variants)issueIds.add(String(row.id));flag('','Reçu en ligne partagé par plusieurs mouvements distincts',variants)}
  for(const row of confirmed){const id=String(row.id);if(issueIds.has(id))continue;rows.push(row);duplicateCount+=duplicatesById.get(id)||0;
-  if(cvNightFinanceCents(row.amount)===null){invalidIds.add(id);affect(row)}
+  if(cvNightFinanceCents(row.amount)===null){invalidIds.add(id);affect(row);indexInvalid(invalidByAppt,row.apptId,row);indexInvalid(invalidByQuote,row.quoteId,row)}
   if(row.apptId){const key=String(row.apptId);if(!byAppointment.has(key))byAppointment.set(key,[]);byAppointment.get(key).push(row)}
   if(!row.apptId&&row.quoteId){const key=String(row.quoteId);if(!quoteOnly.has(key))quoteOnly.set(key,[]);quoteOnly.get(key).push(row)}
  }
- return{rows,issues,duplicateCount,duplicateIds,issueIds,invalidIds,affectedAppts,affectedQuotes,affectedClients,byAppointment,quoteOnly};
+ return{rows,issues,duplicateCount,duplicateIds,issueIds,invalidIds,affectedAppts,affectedQuotes,affectedClients,conflictingAppts,conflictingQuotes,invalidByAppt,invalidByQuote,byAppointment,quoteOnly};
 }
 function cvNightFinanceGroupJournalIssue(journal,group){
  if(!group)return '';
@@ -108,7 +110,7 @@ function cvNightFinanceLimitForGroup(snapshot,id,type,existing,group,journal){
  if(group.conflict)return{ok:false,reason:'Rendez-vous à vérifier : '+group.issues.join(' · ')+'.'};
  // A single invalid amount may be edited to repair it; no unrelated movement can bypass the guard.
  const issue=cvNightFinanceGroupJournalIssue(view,group);
- if(issue){const linkedIssues=view.issues.some(x=>x.variants.some(p=>group.ids.includes(String(p.apptId||''))||group.members.some(a=>a.quoteId&&String(a.quoteId)===String(p.quoteId||'')))),bad=[...view.rows].filter(p=>view.invalidIds.has(String(p.id))&&(group.ids.includes(String(p.apptId||''))||group.members.some(a=>a.quoteId&&String(a.quoteId)===String(p.quoteId||''))));
+ if(issue){const quoteKeys=[...new Set(group.members.map(a=>String(a.quoteId||'')).filter(Boolean))],linkedIssues=group.ids.some(k=>view.conflictingAppts.has(String(k)))||quoteKeys.some(k=>view.conflictingQuotes.has(k)),bad=[...new Set([...group.ids.flatMap(k=>view.invalidByAppt.get(String(k))||[]),...quoteKeys.flatMap(k=>view.invalidByQuote.get(k)||[])])];
   if(linkedIssues||bad.some(p=>String(p.id)!==String(existing?.id||'')))return{ok:false,reason:issue+' Contrôle le journal avant un nouveau mouvement.'};
  }
  if(!refund&&!existing&&cvNightFinanceGroupQuoteOnly(view,group).length)return{ok:false,reason:'Un règlement est rattaché seulement au devis. Vérifie son rattachement avant un nouvel encaissement.'};
@@ -171,7 +173,7 @@ function cvNightAppointmentFinanceControls(appt,after){
 function cvNightFinanceReport(snapshot,period='all',query='',now=Date.now()){
  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
  const tokens=norm(query).split(' ').filter(Boolean);
- const matches=fields=>tokens.every(t=>fields.map(norm).some(f=>f.includes(t)||f.replace(/ /g,'').includes(t)));
+ const matches=fields=>{if(!tokens.length)return true;const values=fields.map(norm),packed=values.map(f=>f.replace(/ /g,''));return tokens.every(t=>values.some((f,i)=>f.includes(t)||packed[i].includes(t)))};
  const cents=cvNightFinanceCents;
  const clients=new Map((snapshot?.clients||[]).map(c=>[String(c.id),c])),appts=new Map((snapshot?.appts||[]).map(a=>[String(a.id),a]));
  const journal=cvNightFinanceCanonicalMovements(snapshot?.payments),expenseJournal=cvNightFinanceCanonicalMovements(snapshot?.expenses,'expense');
