@@ -1,7 +1,7 @@
 name: Custom Valley – régressions
 on:
   push:
-    branches: [main]
+    branches: [main, night-mobile-validation]
     paths:
       - 'index.html'
       - 'cv-*.js'
@@ -15,12 +15,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: cv-regressions-main
+  group: cv-regressions-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   regression:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Checkout (lecture seule)
         uses: actions/checkout@v4
@@ -30,3 +30,7 @@ jobs:
         run: |
           node --version
           node tests/night-regression.cjs
+      - name: Interface mobile réelle (Chrome isolé, données fictives)
+        run: |
+          google-chrome --version
+          node --experimental-websocket tests/mobile-smoke.cjs
