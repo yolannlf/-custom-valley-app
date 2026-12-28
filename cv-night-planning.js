@@ -1,3 +1,60 @@
+
+/* Internal reminders, separate from customer confirmation/24h email queues. */
+function cvNightReminderDay(s){return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T12:00:00Z'))&&new Date(s+'T12:00:00Z').toISOString().slice(0,10)===s}
+function cvNightReconcileReminders(snapshot,now=Date.now(),makeId=()=>String(now)){
+ const notifications=!!snapshot?.settings?.notifications,desired=new Map(),aliasKeys=new Map(),original=Array.isArray(snapshot?.reminders)?snapshot.reminders:[],logs=new Set(Array.isArray(snapshot?.alertLog)?snapshot.alertLog:[]),clients=new Map((snapshot?.clients||[]).map(c=>[c.id,c]));
+ const appts=(snapshot?.appts||[]).filter(a=>a?.id),byId=new Map(),variantsById=new Map();for(const a of appts){const id=String(a.id);if(!byId.has(id))byId.set(id,a);if(!variantsById.has(id))variantsById.set(id,[]);variantsById.get(id).push(a)}
+ const eligible=a=>!['Annulé','Terminé','Livré','Véhicule arrivé','En cours'].includes(a.status);
+ const candidates=[...byId.values()].map(a=>({a,active:eligible(a),unseen:false})),groups=typeof cv19MergeBookingRows==='function'?cv19MergeBookingRows(candidates):candidates.map(r=>({...r,members:[r.a]}));
+ const hours=(value,fallback)=>Number.isFinite(+value)&&+value>0?+value:fallback,leads=[...new Set([hours(snapshot?.settings?.apptReminderHours,24),hours(snapshot?.settings?.secondReminderHours,2)])];
+ for(const g of groups){const a=g.a,members=g.members||[a],ids=new Set(members.map(x=>String(x.id))),variants=[...ids].flatMap(id=>variantsById.get(id)||[]),start=Date.parse(a.date);if(!Number.isFinite(start)||start<=now||!variants.every(x=>eligible(x)&&Date.parse(x.date)===start&&String(x.service||'')===String(a.service||'')&&String(x.clientId||'')===String(a.clientId||'')))continue;
+  for(const h of leads){const at=start-h*3600000;if(!Number.isFinite(new Date(at).getTime()))continue;const key='appt:'+a.id+':'+h;desired.set(key,{key,title:'RDV '+String(a.service||'Prestation'),note:String(clients.get(a.clientId)?.name||a.vehicle||'Client')+' · dans '+h+' h',at:new Date(at).toISOString(),type:'rdv',linkedId:a.id,auto:true,futureOnly:true});for(const id of ids)aliasKeys.set('appt:'+id+':'+h,key)}
+ }
+ for(const p of snapshot?.prospects||[]){if(!p?.id||['Gagné','Perdu'].includes(p.stage)||!cvNightReminderDay(p.followup))continue;const at=typeof cv19ParisIso==='function'?cv19ParisIso(p.followup+'T09:00'):new Date(p.followup+'T09:00:00').toISOString();if(!at)continue;const key='pros:'+p.id+':'+p.followup;desired.set(key,{key,title:'Relance prospect',note:String(p.name||p.vehicle||'Prospect')+' · '+String(p.service||''),at,type:'relance',linkedId:p.id,auto:true,futureOnly:false});aliasKeys.set(key,key)}
+ const managed=r=>r?.auto===true&&typeof r.key==='string'&&(/^(?:appt|pros):/.test(r.key));
+ const rows=new Map();for(const r of original){if(!managed(r))continue;const key=aliasKeys.get(r.key);if(!key)continue;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(r)}
+ const selected=new Map(),created=[],changes=new Map();
+ for(const [key,d] of desired){const list=rows.get(key)||[],at=Date.parse(d.at),same=r=>Date.parse(r.at)===at&&!r.cvObsolete;
+  const ranked=[...list].sort((a,b)=>Number(same(b))-Number(same(a))||Number(same(b)&&b.done)-Number(same(a)&&a.done)||Number(logs.has('notif:'+b.id))-Number(logs.has('notif:'+a.id))||Number(b.key===key)-Number(a.key===key)),candidate=ranked[0];
+  const {futureOnly,...fields}=d;if(candidate&&same(candidate)){selected.set(candidate,key);const updated={...candidate,...fields};if(JSON.stringify(updated)!==JSON.stringify(candidate))changes.set(candidate,updated);continue}
+  if(!notifications||futureOnly&&at<=now)continue;
+  if(candidate){selected.set(candidate,key);const updated={...candidate,...fields,done:false};delete updated.cvObsolete;logs.delete('notif:'+candidate.id);changes.set(candidate,updated)}
+  else created.push({id:makeId(),...fields,done:false})
+ }
+ const reminders=original.map(r=>{if(changes.has(r))return changes.get(r);if(!managed(r)||selected.has(r)||r.cvObsolete)return r;if(r.done)return r;return{...r,done:true,cvObsolete:true}});
+ return{reminders:[...reminders,...created],alertLog:[...logs]};
+}
+
+
+/* Calendar exports are local, standards-compatible, and never book or change a slot. */
+function cvNightCalendarDate(value){if(value===null||value===undefined||value==='')return null;const date=new Date(value);return Number.isFinite(date.getTime())?date.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''):null}
+function cvNightCalendarText(value){return String(value??'').replace(/\\/g,'\\\\').replace(/\r\n|\r|\n/g,'\\n').replace(/[,;]/g,'\\$&').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'')}
+function cvNightCalendarFold(line){let result='',part='',bytes=0;for(const char of String(line)){const cp=char.codePointAt(0),size=cp<=0x7f?1:cp<=0x7ff?2:cp<=0xffff?3:4;if(bytes+size>75){result+=part+'\r\n';part=' ';bytes=1}part+=char;bytes+=size}return result+part}
+function cvNightCalendarUid(id){if(id===null||id===undefined||String(id).trim()==='')return '';try{return encodeURIComponent(String(id))+'@customvalley.local'}catch{return ''}}
+function cvNightCalendarBuild(events,now=Date.now()){
+ const stamp=cvNightCalendarDate(now),lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Custom Valley//Gestion//FR','CALSCALE:GREGORIAN','METHOD:PUBLISH'];let count=0,skipped=0;const seen=new Set();
+ if(!stamp)return{count:0,skipped:(events||[]).length,text:''};
+ for(const e of events||[]){const start=cvNightCalendarDate(e.start),end=cvNightCalendarDate(e.end),uid=String(e.uid||'');if(!start||!end||new Date(e.end).getTime()<=new Date(e.start).getTime()||!uid||!/^[-A-Za-z0-9._~!%*'()]+@customvalley\.local$/.test(uid)||seen.has(uid)){skipped++;continue}seen.add(uid);count++;
+  lines.push('BEGIN:VEVENT','UID:'+uid,'DTSTAMP:'+stamp,'DTSTART:'+start,'DTEND:'+end,'SUMMARY:'+cvNightCalendarText(e.title),'DESCRIPTION:'+cvNightCalendarText(e.note),'BEGIN:VALARM','TRIGGER:-PT24H','ACTION:DISPLAY','DESCRIPTION:Rappel Custom Valley','END:VALARM','BEGIN:VALARM','TRIGGER:-PT2H','ACTION:DISPLAY','DESCRIPTION:Rappel Custom Valley','END:VALARM','END:VEVENT');
+ }
+ lines.push('END:VCALENDAR');return{count,skipped,text:lines.map(cvNightCalendarFold).join('\r\n')+'\r\n'}
+}
+function cvNightCalendarAppointments(snapshot,now=Date.now(),requestedId=null){
+ const byId=new Map(),variants=new Map();for(const a of snapshot?.appts||[]){if(!a?.id)continue;const id=String(a.id);if(!byId.has(id))byId.set(id,a);if(!variants.has(id))variants.set(id,[]);variants.get(id).push(a)}
+ const candidates=[...byId.values()].map(a=>({a,active:!['Annulé','Terminé','Livré'].includes(a.status),unseen:false}));
+ const groups=typeof cv19MergeBookingRows==='function'?cv19MergeBookingRows(candidates):candidates.map(r=>({...r,members:[r.a]}));
+ const clients=new Map((snapshot?.clients||[]).map(c=>[c.id,c])),events=[];let skipped=0;
+ for(const g of groups){const a=g.a,members=(g.members||[a]).flatMap(m=>variants.get(String(m.id))||[m]);if(requestedId&&!members.some(m=>String(m.id)===String(requestedId)))continue;
+  const active=members.filter(m=>!['Annulé','Terminé','Livré'].includes(m.status));if(!active.length)continue;
+  const start=Date.parse(a.date),duration=a.duration===null||a.duration===undefined||a.duration===''?2:Number(a.duration);
+  if(!requestedId&&Number.isFinite(start)&&start<=now)continue;
+  const coherent=active.length===members.length&&members.every(m=>Date.parse(m.date)===start&&Number(m.duration===null||m.duration===undefined||m.duration===''?2:m.duration)===duration&&String(m.clientId||'')===String(a.clientId||'')&&String(m.service||'')===String(a.service||''));
+  const uid=cvNightCalendarUid(a.id),end=start+duration*3600000;if(!coherent||!uid||!Number.isFinite(start)||!Number.isFinite(duration)||duration<=0||!Number.isFinite(new Date(end).getTime())){skipped++;continue}
+  events.push({uid,start,end,title:'Custom Valley — '+String(a.service||'Rendez-vous'),note:[clients.get(a.clientId)?.name,a.vehicle].filter(Boolean).join(' ')});
+ }
+ events.sort((a,b)=>a.start-b.start||a.uid.localeCompare(b.uid));return {events,skipped}
+}
+
 /* Custom Valley — vérification locale des conflits de planning, sans modifier les réservations. */
 function cvNightPlanningAudit(snapshot,now=Date.now(),days=30){
  const dayKey=v=>{const d=new Date(v);if(!Number.isFinite(d.getTime()))return '';const p=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d);return ['year','month','day'].map(k=>p.find(x=>x.type===k)?.value||'').join('-')};
