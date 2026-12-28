@@ -180,3 +180,19 @@ const ensureAmbiguous=new Function("let state={prospects:[]};function v163FindCo
 assert.deepEqual(ensureAmbiguous(),{kind:'ambiguous',created:false,count:0});
 assert.ok(html.includes('function v163MessageEmail(m){return v163Email(m?.fromEmail)||v163Email(m?.from)}'));
 console.log('PASS : expéditeurs Gmail partagés, coordonnées ambiguës et aucune création de fiche automatique.');
+
+async function testNotificationScope(){
+ const handlers={},opened=[],focused=[],notices=[];let windows=[];
+ const self={registration:{scope:'https://example.invalid/-custom-valley-app/',showNotification:async(title,opts)=>{notices.push({title,opts})}},addEventListener:(name,fn)=>handlers[name]=fn,skipWaiting(){},clients:{claim(){},matchAll:async()=>windows,openWindow:async url=>opened.push(url)}};
+ const sw=new Function('self','URL',read('sw.js')+';return {target:cvNotificationTarget,inScope:cvNotificationInScope}')(self,URL),scope=self.registration.scope;
+ assert.equal(sw.target('./',scope),scope);assert.equal(sw.target('https://outside.invalid/x',scope),scope);assert.equal(sw.target('/another-app/',scope),scope);assert.equal(sw.target('javascript:alert(1)',scope),scope);assert.equal(sw.target('./?cvsync=abc#cvemployee=xyz',scope),scope);assert.ok(sw.inScope(scope+'?v=1',scope));assert.ok(!sw.inScope('https://example.invalid/another-app/',scope));
+ const event=(url)=>{let promise;handlers.notificationclick({notification:{close(){},data:{url}},waitUntil:p=>promise=p});return promise};
+ windows=[{url:'https://example.invalid/other/',focus:async()=>focused.push('other'),navigate:async()=>{throw Error('wrong navigation')}},{url:scope+'?unsaved=1',focus:async()=>focused.push('app'),navigate:async()=>{throw Error('should preserve form')}}];
+ await event('./');assert.deepEqual(focused,['app']);assert.equal(opened.length,0);
+ windows=[{url:'https://example.invalid/other/',focus:async()=>focused.push('other')}];await event('https://outside.invalid/');assert.deepEqual(opened,[scope]);
+ let p;handlers.push({data:{json:()=>null},waitUntil:v=>p=v});await p;assert.equal(notices[0].title,'Custom Valley');assert.equal(notices[0].opts.data.url,scope);
+ const manifest=JSON.parse(read('manifest.webmanifest'));assert.equal(manifest.start_url,'/-custom-valley-app/');assert.equal(manifest.theme_color,'#f3f1f7');
+ const reloadStart=html.indexOf('function cvNightReloadApplication('),reloadEnd=html.indexOf('function closeM(',reloadStart);const reloader=new Function("let memberMode=false,approved=false,replaced='';const location={href:'https://example.invalid/-custom-valley-app/?foo=1&cvsync=secret#cvemployee=secret',replace:v=>replaced=v};function confirm(){return approved}"+html.slice(reloadStart,reloadEnd)+";return {run:x=>{approved=x;cvNightReloadApplication();return replaced}}")();
+ assert.equal(reloader.run(false),'');const fresh=new URL(reloader.run(true));assert.equal(fresh.origin,'https://example.invalid');assert.equal(fresh.pathname,'/-custom-valley-app/');assert.equal(fresh.searchParams.get('foo'),'1');assert.ok(fresh.searchParams.has('cvupdate'));assert.equal(fresh.searchParams.has('cvsync'),false);assert.equal(fresh.hash,'');console.log('PASS : notifications restreintes à l’application, formulaires préservés et actualisation explicite.');
+}
+testNotificationScope().catch(e=>{console.error(e);process.exitCode=1});
