@@ -1,4 +1,9 @@
 /* Liste interne de réapprovisionnement — aucun achat, aucune modification de stock. */
+function cvNightReorderParse(value){
+ const raw=String(value??'').trim(),match=raw.match(/^(?:(\d+)(?:[.,](\d{0,8}))?|[.,](\d{1,8}))$/);if(!match)return null;
+ try{const units=BigInt(match[1]||'0')*100000000n+BigInt((match[2]||match[3]||'').padEnd(8,'0')||'0');return units<=BigInt(Number.MAX_SAFE_INTEGER)?Number(units):null}catch{return null}
+}
+function cvNightReorderDecimal(units){if(!Number.isSafeInteger(units)||units<0)return'';const n=BigInt(units),whole=n/100000000n,frac=String(n%100000000n).padStart(8,'0').replace(/0+$/,'');return String(whole)+(frac?'.'+frac:'')}
 function cvNightReorderRows(snapshot,canFinance=false,choices={}){
  const rows=[],groups=new Map();
  for(const item of Array.isArray(snapshot?.stock)?snapshot.stock:[]){if(!item?.id)continue;const key=String(item.id);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item)}
@@ -7,10 +12,10 @@ function cvNightReorderRows(snapshot,canFinance=false,choices={}){
   if(archived&&!archiveIssue&&!duplicateConflict)continue;
   if(!archiveIssue&&!duplicateConflict&&qty!==null&&min!==null&&qty>min)continue;
   const inventoryIssue=duplicateConflict?'Plusieurs fiches contradictoires pour cet article : vérifie l’inventaire.':archiveIssue?'Archive à vérifier : restaure l’article avant réapprovisionnement.':qty===null?'Quantité de stock à vérifier.':min===null?'Seuil minimum à renseigner.':'';
-  const need=inventoryIssue?null:Math.max(0,min-qty),raw=inventoryIssue?'':Object.hasOwn(choices,id)?String(choices[id]??''):need>0?cvNightStockInputValue(need/CV_STOCK_SCALE):'';
-  const chosen=inventoryIssue||!raw.trim()?null:cvNightStockUnits(raw,true),inputInvalid=!inventoryIssue&&!!raw.trim()&&chosen===null;
-  const cost=canFinance?cvNightStockNumber(item.cost,null):null,unitCost=cost!==null&&cost>0?cost:null;
-  let amount=null;if(chosen!==null&&chosen>0&&unitCost!==null){const cents=Math.round(chosen/CV_STOCK_SCALE*unitCost*100);if(Number.isSafeInteger(cents)&&cents>=0)amount=cents}
+  const need=inventoryIssue?null:Math.max(0,min-qty),raw=inventoryIssue?'':Object.hasOwn(choices,id)?String(choices[id]??''):need>0?cvNightReorderDecimal(need):'';
+  const chosen=inventoryIssue||!raw.trim()?null:cvNightReorderParse(raw),inputInvalid=!inventoryIssue&&!!raw.trim()&&chosen===null;
+  const cost=canFinance?cvNightStockNumber(item.cost,null):null,unitCost=cost!==null&&cost>0&&cvNightStockCostCents(item.cost,1)!==null?cost:null;
+  const amount=chosen!==null&&chosen>0&&unitCost!==null?cvNightStockCostCents(item.cost,chosen):null;
   const supplier=canFinance?String(item.supplier||'').trim():'';
   rows.push({id,name:String(item.name||'Article'),cat:String(item.cat||item.category||'Autre'),sku:String(item.sku||''),supplier,unit:String(item.unit||'unité(s)'),qty,min,need,raw,chosen,unitCost,amount,inventoryIssue,inputInvalid})
  }
@@ -26,7 +31,7 @@ function cvNightReorderFingerprint(snapshot,canFinance=false){
  return JSON.stringify(cvNightReorderRows(snapshot,canFinance).map(r=>[r.id,r.name,r.cat,r.sku,r.supplier,r.unit,r.qty,r.min,r.unitCost,r.inventoryIssue]))
 }
 function cvNightReorderMoney(cents){return new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(cents/100)}
-function cvNightReorderNumber(units){return units===null?'À renseigner':cvNightStockInputValue(units/CV_STOCK_SCALE).replace('.',',')}
+function cvNightReorderNumber(units){return units===null?'À renseigner':cvNightReorderDecimal(units).replace('.',',')}
 function cvNightReorderGroup(r,canFinance){return canFinance?(r.supplier||'Fournisseur non renseigné'):'Articles à réapprovisionner'}
 function cvNightReorderText(plan){
  const out=['Custom Valley — Liste interne de réapprovisionnement','Proposition à vérifier : aucune commande n’a été passée.'];let group;

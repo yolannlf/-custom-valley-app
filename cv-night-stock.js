@@ -11,6 +11,16 @@ function cvNightStockUnits(value,input=false){
 }
 function cvNightStockInputValue(value){const n=cvNightStockUnits(value);return n===null?'':(n/CV_STOCK_SCALE).toFixed(8).replace(/\.?0+$/,'')}
 function cvNightStockFormat(value){const n=cvNightStockUnits(value);return n===null?'À vérifier':new Intl.NumberFormat('fr-FR',{maximumFractionDigits:8}).format(n/CV_STOCK_SCALE)}
+/* Convert a recorded unit cost and fixed stock slices to exact, half-up cents. */
+function cvNightStockCostCents(value,units){
+ if(!Number.isSafeInteger(units)||units<=0||typeof value!=='number'&&typeof value!=='string')return null;
+ const raw=String(value).trim().replace(',','.').replace(/^\./,'0.'),match=raw.match(/^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i),numeric=Number(raw);
+ if(!match||!Number.isFinite(numeric)||numeric<=0)return null;
+ try{const decimal=match[2]||'',exponent=Number(match[3]||0),power=decimal.length-exponent;if(!Number.isSafeInteger(power)||Math.abs(power)>40||(match[1]+decimal).length>50)return null;
+  let numerator=BigInt(units)*BigInt(match[1]+decimal)*100n,denominator=100000000n;if(power>=0)denominator*=10n**BigInt(power);else numerator*=10n**BigInt(-power);
+  const cents=(numerator+denominator/2n)/denominator;return cents<=BigInt(Number.MAX_SAFE_INTEGER)?Number(cents):null
+ }catch{return null}
+}
 
 function cvNightStockArchived(item){return typeof item?.archivedAt==='string'&&!!item.archivedAt}
 function cvNightStockActive(item){return !cvNightStockArchived(item)||cvNightStockArchiveIssue(item)}
@@ -47,11 +57,12 @@ function cvNightStockHistoryState(snapshot,m){
  return'active'
 }
 function cvNightStockReversalRevision(m){
- return JSON.stringify([m?.id,m?.stockId,m?.type,m?.qty,m?.unit,m?.reason,m?.date,m?.cvReversalOf||'',m?.cvReversedBy||'']);
+ return JSON.stringify([m?.id,m?.stockId,m?.type,m?.qty,m?.unit,m?.reason,m?.date,m?.cvReversalOf||'',m?.cvReversedBy||'',...(m?.apptId?[m.apptId,m.cvMaterialUnitCost??null,m.cvMaterialCostCents??null]:[])]);
 }
 function cvNightStockReversalPlan(snapshot,id){
  const m=(snapshot?.stockMovements||[]).find(x=>x.id===id);
  if(!m)return{ok:false,reason:'Mouvement introuvable.'};
+ if(m.cvOwnerMaterialMovement)return{ok:false,reason:'Consommation liée à un dossier : compensation depuis l’espace Patron.'};
  if(cvNightStockHistoryState(snapshot,m)!=='active')return{ok:false,reason:'Ce mouvement a déjà été compensé ou est lui-même un contre-mouvement.'};
  if(!['Entrée','Sortie'].includes(m.type))return{ok:false,reason:'Type historique non reconnu : vérifie le stock.'};
  const item=(snapshot?.stock||[]).find(x=>x.id===m.stockId);
@@ -60,23 +71,25 @@ function cvNightStockReversalPlan(snapshot,id){
  const plan=cvNightStockMovePlan(item,m.type==='Entrée'?'Sortie':'Entrée',m.qty);
  return plan.ok?{...plan,item,m,revision:cvNightStockReversalRevision(m)}:plan;
 }
-function cvNightStockRecordMove(snapshot,id,type,qty,moveId,when,actor=null,expectedQty,expectedUnit){
+function cvNightStockRecordMove(snapshot,id,type,qty,moveId,when,actor=null,expectedQty,expectedUnit,context=null){
  const item=(snapshot?.stock||[]).find(x=>x.id===id),plan=cvNightStockMovePlan(item,type,qty);
  if(!plan.ok)return plan;
  if(expectedQty!==undefined&&cvNightStockUnits(expectedQty)!==cvNightStockUnits(item.qty)||expectedUnit!==undefined&&String(expectedUnit)!==plan.unit)return{ok:false,reason:'Le stock a changé depuis la saisie. Actualise puis vérifie la quantité.'};
  if(typeof moveId!=='string'||!moveId||moveId.length>240||(snapshot.stockMovements||[]).some(x=>x.id===moveId))return{ok:false,reason:'Ce mouvement est déjà enregistré.'};
+ let material={};if(context?.apptId){if(type!=='Sortie'||actor)return{ok:false,reason:'Rattachement d’une consommation depuis l’espace Patron uniquement.'};const linked=cvNightMaterialJob(snapshot,context.apptId);if(!linked.ok)return linked;material={apptId:linked.id,...cvNightMaterialSnapshot(item,plan.qty)}}
  item.qty=plan.next;item._updatedAt=when;
  snapshot.stockMovements??=[];
- snapshot.stockMovements.unshift({id:moveId,stockId:item.id,name:item.name,type,qty:plan.qty,unit:item.unit,reason:actor?(type==='Sortie'?'Utilisé par ':'Ajouté par ')+String(actor.name||'Membre'):(type==='Sortie'?'Utilisation atelier':'Réapprovisionnement'),date:when,_updatedAt:when,...(actor?.id?{employeeId:actor.id}:{})});
+ snapshot.stockMovements.unshift({id:moveId,stockId:item.id,name:item.name,type,qty:plan.qty,unit:item.unit,reason:actor?(type==='Sortie'?'Utilisé par ':'Ajouté par ')+String(actor.name||'Membre'):(type==='Sortie'?'Utilisation atelier':'Réapprovisionnement'),date:when,_updatedAt:when,...material,...(actor?.id?{employeeId:actor.id}:{})});
  return{...plan,item}
 }
 function cvNightStockRecordReversal(snapshot,id,moveId,when,actor=null,expectedQty,expectedRevision){
  const plan=cvNightStockReversalPlan(snapshot,id);if(!plan.ok)return plan;
+ if(actor&&plan.m.apptId)return{ok:false,reason:'Consommation liée à un dossier : compensation depuis l’espace Patron.'};
  if(expectedQty!==undefined&&cvNightStockUnits(expectedQty)!==cvNightStockUnits(plan.current)||expectedRevision!==undefined&&expectedRevision!==plan.revision)return{ok:false,reason:'Le mouvement ou le stock a changé depuis son ouverture.'};
  if(typeof moveId!=='string'||!moveId||moveId.length>240||snapshot.stockMovements.some(x=>x.id===moveId))return{ok:false,reason:'Contre-mouvement déjà enregistré.'};
  plan.item.qty=plan.next;plan.item._updatedAt=when;
  plan.m.cvReversedBy=moveId;plan.m._updatedAt=when;
- snapshot.stockMovements.unshift({id:moveId,stockId:plan.item.id,name:plan.item.name,type:plan.type,qty:plan.qty,unit:plan.unit,reason:'Contre-mouvement du mouvement initial',date:when,_updatedAt:when,cvReversalOf:plan.m.id,...(actor?.id?{employeeId:actor.id}:{})});
+ snapshot.stockMovements.unshift({id:moveId,stockId:plan.item.id,name:plan.item.name,type:plan.type,qty:plan.qty,unit:plan.unit,reason:'Contre-mouvement du mouvement initial',date:when,_updatedAt:when,cvReversalOf:plan.m.id,...(plan.m.apptId?{apptId:plan.m.apptId,cvMaterialUnitCost:plan.m.cvMaterialUnitCost??null,cvMaterialCostCents:plan.m.cvMaterialCostCents??null}:{}),...(actor?.id?{employeeId:actor.id}:{})});
  return plan
 }
 function cvNightStockReversalId(id){
@@ -185,7 +198,7 @@ function installCvNightStock(){
   const bar=make('div','cvs-history-head'),select=make('select');select.setAttribute('aria-label','Filtrer les mouvements de stock');for(const [k,l] of [['all','Tous les mouvements'],['Entrée','Entrées'],['Sortie','Sorties'],['adjust','Corrections d’inventaire'],['reversal','Contre-mouvements']]){const o=make('option','',l);o.value=k;select.appendChild(o)}select.value=history;select.addEventListener('change',()=>{history=select.value;limit=20;draw()});bar.appendChild(select);h.appendChild(bar);
   const reversalIds=new Set((state.stockMovements||[]).map(m=>m.cvReversalOf).filter(Boolean));const movements=[...(state.stockMovements||[])].filter(m=>history==='all'||history==='adjust'&&m.reason==='Correction d’inventaire'||history==='reversal'&&(m.cvReversalOf||m.cvReversedBy||reversalIds.has(m.id))||m.type===history).sort((a,b)=>(Date.parse(b.date)||0)-(Date.parse(a.date)||0));h.appendChild(make('p','',Math.min(limit,movements.length)+' affiché(s) sur '+movements.length+' mouvement(s)'));
   moves.replaceChildren();if(!movements.length)moves.appendChild(make('div','empty','Aucun mouvement'));
-  for(const m of movements.slice(0,limit)){const card=make('div','item cvs-move'),text=make('div'),mark=cvNightStockHistoryState(state,m),plan=mark==='active'?cvNightStockReversalPlan(state,m.id):null;const amount=cvNightStockUnits(m.qty);text.append(make('b','',(m.type==='Entrée'?'+':m.type==='Sortie'?'−':'')+(amount===null?'À vérifier':fmt(amount/CV_STOCK_SCALE))+' '+String(m.unit||'')+' · '+String(m.name||'Article')),make('p','sub',[mark==='reversal'?'Contre-mouvement enregistré':mark==='reversed'?'Mouvement compensé':m.reason||'Mouvement',Number.isFinite(Date.parse(m.date))?new Date(m.date).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'Date à vérifier'].join(' · ')));const buttons=make('div');if(mark==='reversed'||mark==='reversal'){buttons.appendChild(make('span','status purple',mark==='reversed'?'Compensé':'Correction'))}else if(plan?.ok&&(!memberMode||allowed('stockManage')&&allowed('deleteRecords'))){const undo=make('button','ghost','Compenser');undo.type='button';undo.addEventListener('click',()=>{if((!memberMode||allowed('stockManage')&&allowed('deleteRecords'))&&(state.stockMovements||[]).some(x=>x.id===m.id))undoStockMovement(m.id)});buttons.appendChild(undo)}else{buttons.appendChild(make('span','tiny',plan?.reason||'À vérifier'))}card.append(text,buttons);moves.appendChild(card)}
+  for(const m of movements.slice(0,limit)){const card=make('div','item cvs-move'),text=make('div'),mark=cvNightStockHistoryState(state,m),plan=mark==='active'?cvNightStockReversalPlan(state,m.id):null;const amount=cvNightStockUnits(m.qty);text.append(make('b','',(m.type==='Entrée'?'+':m.type==='Sortie'?'−':'')+(amount===null?'À vérifier':fmt(amount/CV_STOCK_SCALE))+' '+String(m.unit||'')+' · '+String(m.name||'Article')),make('p','sub',[mark==='reversal'?'Contre-mouvement enregistré':mark==='reversed'?'Mouvement compensé':m.reason||'Mouvement',m.apptId||m.cvOwnerMaterialMovement?'Dossier véhicule lié':'',Number.isFinite(Date.parse(m.date))?new Date(m.date).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'Date à vérifier'].filter(Boolean).join(' · ')));const buttons=make('div');if(mark==='reversed'||mark==='reversal'){buttons.appendChild(make('span','status purple',mark==='reversed'?'Compensé':'Correction'))}else if(plan?.ok&&(!memberMode||allowed('stockManage')&&allowed('deleteRecords'))){const undo=make('button','ghost','Compenser');undo.type='button';undo.addEventListener('click',()=>{if((!memberMode||allowed('stockManage')&&allowed('deleteRecords'))&&(state.stockMovements||[]).some(x=>x.id===m.id))undoStockMovement(m.id)});buttons.appendChild(undo)}else{buttons.appendChild(make('span','tiny',plan?.reason||'À vérifier'))}card.append(text,buttons);moves.appendChild(card)}
   if(movements.length>limit){const more=make('button','ghost full','Afficher 20 mouvements supplémentaires');more.type='button';more.addEventListener('click',()=>{limit+=20;draw()});moves.appendChild(more)}
  }
  const prior=renderStock;renderStock=function(){prior();try{if(memberMode&&!allowed('stockManage')){document.getElementById('cvNightStockFilters')?.remove();document.getElementById('cvNightStockHistory')?.remove();return}draw()}catch(error){console.warn('Filtres de stock indisponibles',error)}};

@@ -11,6 +11,7 @@ function cvNightFinanceInputCents(value){
 function cvNightAppointmentDeleteIds(snapshot,id){const group=cvNightFinanceGroupFor(snapshot?.appts||[],id);return group?.ids||[String(id)]}
 function cvNightAppointmentDeleteBlock(snapshot,id){
  const ids=new Set(cvNightAppointmentDeleteIds(snapshot,id)),appointments=(snapshot?.appts||[]).filter(a=>ids.has(String(a.id))),quoteIds=new Set(appointments.map(a=>String(a.quoteId||'')).filter(Boolean));
+ if((snapshot?.stockMovements||[]).some(m=>ids.has(String(m.apptId||''))))return 'Des consommables sont rattachés à ce rendez-vous. Conserve le dossier pour garder l’historique matière.';
  if((snapshot?.payments||[]).some(p=>ids.has(String(p.apptId||''))||quoteIds.has(String(p.quoteId||''))))return 'Des règlements sont liés à ce rendez-vous. Conserve-le dans l’historique ; utilise Annulé ou Livré selon sa situation.';
  const intake=snapshot?.settings?.cvIntakes||{};
  if([...ids].some(key=>Object.hasOwn(intake,key)&&!!intake[key]?.signed?.length))return 'Une fiche de réception signée est liée à ce rendez-vous. Conserve le dossier dans l’historique.';

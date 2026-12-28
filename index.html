@@ -240,6 +240,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 @media(max-width:729px){.sheet .cv19-quality-line select{font-size:16px;min-height:44px}}@media(max-width:350px){.sheet .cv19-quality-line{grid-template-columns:1fr}}
 /* Les commandes indisponibles restent lisibles ; seul leur état change. */
 #app button:disabled,.sheet button:disabled{opacity:1;background:#eee8f3;color:#51465f;border-color:#c8bbd5;cursor:not-allowed;box-shadow:none}
+.sheet .cvm-ledger .cvm-row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:8px 0;border-bottom:1px solid #e1d3f0;color:var(--cv-ink);overflow-wrap:anywhere}.sheet .cvm-ledger .cvm-row>*{min-width:0}.sheet .cvm-ledger .cvm-row span{font-size:12px;line-height:1.45;color:#51465f;text-align:right}.sheet .cvm-ledger>button{margin-top:8px;min-height:44px}@media(max-width:440px){.sheet .cvm-ledger .cvm-row{flex-direction:column;gap:4px}.sheet .cvm-ledger .cvm-row span{text-align:left}}
 #app :is(input,textarea,select):disabled,.sheet :is(input,textarea,select):disabled{opacity:1;background:#eee8f3;color:#51465f;border-color:#c8bbd5}
 @media(max-width:729px){
  #app button.mini,#app button.small,.sheet button.mini,.sheet button.small,#app .cv19-row{min-height:44px}
@@ -249,7 +250,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 }
 
 </style><link rel="stylesheet" href="crm-v19.css?v=1">
-<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=21"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=3"></script><script src="cv-night-planning.js?v=4"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=4"></script><script src="cv-night-reorder.js?v=1"></script><script src="cv-night-finance.js?v=6"></script>
+<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=22"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=3"></script><script src="cv-night-planning.js?v=4"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=5"></script><script src="cv-night-reorder.js?v=2"></script><script src="cv-night-finance.js?v=7"></script><script src="cv-night-materials.js?v=1"></script>
 <script src="cv-night-security.js?v=6"></script>
 <script src="cv-night-backup.js?v=1"></script>
 </head>
@@ -302,7 +303,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 <div id="mb" class="sheetbg hide" onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
 <script>
 
-let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 04h21';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 04h28';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const localDateKey=(value=new Date())=>{let d=value instanceof Date?value:new Date(value);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},todayKey=()=>localDateKey(),monthKey=()=>todayKey().slice(0,7),isoNow=()=>new Date().toISOString(),fmtDate=x=>new Date(x).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}),fmtDT=x=>new Date(x).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[c]));
 function blank(){return{version:VERSION,createdAt:isoNow(),clients:[],appts:[],stock:[],stockMovements:[],payments:[],expenses:[],quotes:[],prospects:[],services:defaultServices(),activity:[],reminders:[],alertLog:[],settings:{monthlyGoal:7000,autoLockMin:0,company:'Custom Valley',legalName:'',legalForm:'',capital:'',rcs:'',website:'customvalley.fr',phone:'0781479693',email:'contact@customvalley.fr',instagram:'@customvalley.fr',lastBackup:null,notifications:true,apptReminderHours:24,secondReminderHours:2,smartAssistant:true,laborRate:50,materialMarkup:25,defaultDepositPercent:0,quoteValidity:30,address:'',siret:'',vatMode:'unknown',vatRate:0,vatNote:'',paymentTerms:'Solde à la livraison du véhicule.',voiceReplies:true,voiceName:'',voiceRate:.94,lastQuoteNumber:0}}}
 function defaultServices(){return[
@@ -551,16 +552,17 @@ async function addStock(){
 let cvNightStockOperation=null,cvNightStockBusy=false;
 function cvNightStockArchiveAction(type){return type==='Archivage'?'archive':type==='Restauration'?'restore':''}
 function cvNightStockMode(type,forceUse=false){if(!memberMode)return'owner';if(type==='Annulation'||cvNightStockArchiveAction(type))return allowed('stockManage')&&allowed('deleteRecords')?(type==='Annulation'?'reverse':'archive'):'';if(!forceUse&&allowed('stockManage'))return'manager';return type==='Sortie'&&allowed('stockUse')?'use':''}
-function cvNightStockOpen(id,type,forceUse=false){
+function cvNightStockOpen(id,type,forceUse=false,originAppt=''){
  if(cvNightStockBusy)return;const mode=cvNightStockMode(type,forceUse);if(!mode)return denied();
+ if(originAppt&&(memberMode||type!=='Sortie'||!cvNightMaterialJob(state,originAppt).ok))return alert('Le rendez-vous n’est plus disponible pour cette consommation.');
  const reversal=type==='Annulation',action=cvNightStockArchiveAction(type),plan=reversal?cvNightStockReversalPlan(state,id):action?cvNightStockArchivePlan(state,id,action):null,item=reversal?plan?.item:(state.stock||[]).find(x=>x.id===id);
  if(reversal&&!plan.ok)return alert(plan.reason);
  if(!item||!action&&cvNightStockUnits(item.qty)===null)return alert('Article ou quantité actuelle à vérifier.');
  if(reversal&&memberMode&&!allowed('deleteRecords'))return denied();
  const units=cvNightStockUnits(item.qty);
- cvNightStockOperation={id,type,mode,unit:String(item.unit||''),current:units===null?null:units/CV_STOCK_SCALE,revision:plan?.revision||'',archived:cvNightStockArchived(item)};
+ cvNightStockOperation={id,type,mode,unit:String(item.unit||''),current:units===null?null:units/CV_STOCK_SCALE,revision:plan?.revision||'',archived:cvNightStockArchived(item),originAppt};
  const header=action==='archive'?'Archiver l’article':action==='restore'?'Restaurer l’article':reversal?'Compenser le mouvement':type==='Entrée'?'Entrée de stock':'Sortie de stock',submit=action==='archive'?'Confirmer l’archivage':action==='restore'?'Confirmer la restauration':reversal?'Confirmer la compensation':'Enregistrer le mouvement';
- sheet.innerHTML=`<h2>${header}</h2><div class="card"><b>${esc(item.name||'Article')}</b><div class="sub">Stock disponible : ${cvNightStockFormat(cvNightStockOperation.current)} ${esc(item.unit||'')}</div>${reversal?'<div class="sub">Le mouvement initial sera conservé avec un contre-mouvement inverse dans l’historique.</div>':action?'<div class="sub">Les entrées, sorties et corrections restent conservées.</div>':''}</div>${reversal?'<div class="field"><label>Quantité compensée</label><div class="value sm">'+cvNightStockFormat(plan.qty)+' '+esc(plan.unit)+'</div></div>':action?'':'<div class="field"><label>Quantité ('+esc(item.unit||'unité')+')</label><input id="cvStockMoveQty" inputmode="decimal" type="text" autocomplete="off" placeholder="Ex. 1,5" oninput="cvNightStockPreview()"></div>'}<div id="cvStockMovePreview" class="notice" role="status" aria-live="polite"></div>${memberMode?'<p class="sub">Action envoyée au propriétaire pour validation et synchronisation.</p>':''}<div class="actions"><button type="button" class="ghost" onclick="closeM()">Annuler</button><button type="button" id="cvStockMoveSubmit" class="primary" onclick="cvNightStockSubmit()" disabled>${submit}</button></div>`;
+ sheet.innerHTML=`<h2>${header}</h2><div class="card"><b>${esc(item.name||'Article')}</b><div class="sub">Stock disponible : ${cvNightStockFormat(cvNightStockOperation.current)} ${esc(item.unit||'')}</div>${reversal?'<div class="sub">Le mouvement initial sera conservé avec un contre-mouvement inverse dans l’historique.</div>':action?'<div class="sub">Les entrées, sorties et corrections restent conservées.</div>':''}</div>${reversal?'<div class="field"><label>Quantité compensée</label><div class="value sm">'+cvNightStockFormat(plan.qty)+' '+esc(plan.unit)+'</div></div>':action?'':'<div class="field"><label>Quantité ('+esc(item.unit||'unité')+')</label><input id="cvStockMoveQty" inputmode="decimal" type="text" autocomplete="off" placeholder="Ex. 1,5" oninput="cvNightStockPreview()"></div>'}${!memberMode&&type==='Sortie'?cvNightMaterialSelectHtml(originAppt):''}<div id="cvStockMovePreview" class="notice" role="status" aria-live="polite"></div>${memberMode?'<p class="sub">Action envoyée au propriétaire pour validation et synchronisation.</p>':''}<div class="actions"><button type="button" class="ghost" onclick="closeM()">Annuler</button><button type="button" id="cvStockMoveSubmit" class="primary" onclick="cvNightStockSubmit()" disabled>${submit}</button></div>`;
  bindIds(sheet);mb.classList.remove('hide');cvNightStockPreview();
 }
 function cvNightStockCheck(ctx,raw){
@@ -568,6 +570,7 @@ function cvNightStockCheck(ctx,raw){
  if(cvNightStockMode(ctx.type,ctx.mode==='use')!==ctx.mode)return{ok:false,reason:'Tes droits ont changé. Ouvre de nouveau cette fiche.'};
  const reversal=ctx.type==='Annulation',action=cvNightStockArchiveAction(ctx.type),plan=reversal?cvNightStockReversalPlan(state,ctx.id):action?cvNightStockArchivePlan(state,ctx.id,action):cvNightStockMovePlan((state.stock||[]).find(x=>x.id===ctx.id),ctx.type,raw);
  if(!plan.ok)return plan;
+ if(!memberMode&&ctx.type==='Sortie'){const choice=document.getElementById('cvStockMoveAppt')?.value||'';if(choice){const linked=cvNightMaterialJob(state,choice);if(!linked.ok)return linked;plan.apptId=linked.id}}
  if(cvNightStockUnits(plan.current)!==cvNightStockUnits(ctx.current)||plan.unit!==ctx.unit||reversal&&plan.revision!==ctx.revision||action&&plan.archived!==ctx.archived)return{ok:false,reason:'Le stock ou le mouvement a changé. Ferme et rouvre la fiche.'};
  return plan
 }
@@ -576,6 +579,7 @@ function cvNightStockPreview(){
  if(!button||!panel||!ctx)return;
  const action=cvNightStockArchiveAction(ctx.type),plan=cvNightStockCheck(ctx,raw);button.disabled=cvNightStockBusy||!plan.ok;
  panel.textContent=plan.ok?(action==='archive'?'L’article disparaîtra du stock actif, mais restera accessible dans Archives.':action==='restore'?'L’article sera de nouveau visible dans le stock actif.':'Stock après '+(ctx.type==='Annulation'?'compensation':ctx.type.toLowerCase())+' : '+cvNightStockFormat(plan.next)+' '+plan.unit):(!raw&&!action&&ctx.type!=='Annulation'?'Saisis la quantité pour vérifier le stock restant.':plan.reason);
+ if(plan.ok&&plan.apptId&&!memberMode){const item=(state.stock||[]).find(x=>x.id===ctx.id),cost=cvNightMaterialSnapshot(item,plan.qty);panel.textContent+=' · Dossier véhicule lié'+(cost.cvMaterialCostCents===null?' · coût unitaire à renseigner':' · '+cvNightMaterialMoney(cost.cvMaterialCostCents)+' de matière estimée')+'.'}
 }
 async function cvNightStockSubmit(){
  if(cvNightStockBusy||!cvNightStockOperation||mb.classList.contains('hide')||!document.getElementById('cvStockMoveSubmit'))return false;
@@ -583,10 +587,10 @@ async function cvNightStockSubmit(){
  cvNightStockBusy=true;cvNightStockOperation=null;const button=document.getElementById('cvStockMoveSubmit');if(button)button.disabled=true;
  try{
   if(memberMode){closeM();if(action)await employeeQueue('stock_archive',ctx.id,{action,expectedQty:ctx.current,expectedArchived:ctx.archived});else if(ctx.type==='Annulation')await employeeQueue('stock_reverse',ctx.id,{expectedQty:ctx.current,revision:ctx.revision});else if(ctx.mode==='use')await employeeQueue('stock_use',ctx.id,plan.qty);else await employeeQueue('stock_move',ctx.id,{type:ctx.type,qty:plan.qty,expectedQty:ctx.current,unit:ctx.unit});return true}
-  const when=isoNow(),result=action?cvNightStockArchiveApply(state,ctx.id,action,when,ctx.current,ctx.archived):ctx.type==='Annulation'?cvNightStockRecordReversal(state,ctx.id,cvNightStockReversalId(ctx.id),when,null,ctx.current,ctx.revision):cvNightStockRecordMove(state,ctx.id,ctx.type,plan.qty,uid(),when,null,ctx.current,ctx.unit);
+  const when=isoNow(),result=action?cvNightStockArchiveApply(state,ctx.id,action,when,ctx.current,ctx.archived):ctx.type==='Annulation'?cvNightStockRecordReversal(state,ctx.id,cvNightStockReversalId(ctx.id),when,null,ctx.current,ctx.revision):cvNightStockRecordMove(state,ctx.id,ctx.type,plan.qty,uid(),when,null,ctx.current,ctx.unit,plan.apptId?{apptId:plan.apptId}:null);
   if(!result.ok){closeM();alert(result.reason);return false}
   addActivity('stock',action?(action==='archive'?'Article archivé':'Article restauré'):ctx.type==='Annulation'?'Contre-mouvement enregistré':ctx.type==='Sortie'?'Sortie de stock':'Entrée de stock',(result.item?.name||'Article')+(action?'':' · '+cvNightStockFormat(result.qty)+' '+result.unit));
-  await save();closeM();return true
+  await save();closeM();if(ctx.originAppt&&apptBy(ctx.originAppt))modal('apptEdit',ctx.originAppt);return true
  }catch(e){closeM();alert('Enregistrement non confirmé. Vérifie le stock et l’historique avant de recommencer.');return false}finally{cvNightStockBusy=false}
 }
 function moveStock(id,type){return cvNightStockOpen(id,type)}
@@ -1745,7 +1749,7 @@ function cvNightEmployeeProjection(source,e,r,data){
  data.clients=r.contacts?pick('clients',clients):clients.map(c=>selectedFields(c,['id','name','vehicle','plate']));
  data.tasks=(source.tasks||[]).filter(t=>r.allPlanning||t.employeeId===e.id).map(t=>selectedFields(t,[...meta,'title','employeeId','due','done','priority']));
  data.stock=r.stock?pick('stock',source.stock||[],['archivedAt']):[];
- data.stockMovements=r.stock?pick('stockMovements',(source.stockMovements||[]).filter(x=>r.allPlanning||x.employeeId===e.id),['employeeId','cvReversalOf','cvReversedBy']):[];
+ data.stockMovements=r.stock?pick('stockMovements',(source.stockMovements||[]).filter(x=>r.allPlanning||x.employeeId===e.id),['employeeId','cvReversalOf','cvReversedBy']):[];if(r.stock){const linked=new Set((source.stockMovements||[]).filter(x=>x.apptId).map(x=>x.id));for(const row of data.stockMovements)if(linked.has(row.id))row.cvOwnerMaterialMovement=true}
  data.prospects=r.contacts?pick('prospects',source.prospects||[]):[];if(!r.prices)data.prospects.forEach(p=>delete p.estimate);
  data.quotes=r.quotes?pick('quotes',source.quotes||[]):[];
  data.payments=r.finances?pick('payments',source.payments||[],['quoteId']):[];data.expenses=r.finances?pick('expenses',source.expenses||[],['method']):[];
@@ -1800,7 +1804,7 @@ applyEmployeeEvents=function(e,events){if(e.accessRevoked||!cvNightSafeMemberId(
  if(!cvNightSafeMemberId(ev.targetId)){results.push({id:ev.id,ok:false,message:'Identifiant de dossier invalide.'});seen.add(ev.id);continue}
  if(['stock_use','stock_move','stock_reverse','stock_archive'].includes(ev.type)){
   const movement=ev.type==='stock_reverse'?(state.stockMovements||[]).find(m=>m.id===ev.targetId):null;
-  const permitted=ev.type==='stock_use'?r.stockUse:ev.type==='stock_move'?r.stockManage:ev.type==='stock_archive'?r.stockManage&&r.deleteRecords:r.stockManage&&r.deleteRecords&&movement&&(r.allPlanning||movement.employeeId===e.id);
+  const permitted=ev.type==='stock_use'?r.stockUse:ev.type==='stock_move'?r.stockManage:ev.type==='stock_archive'?r.stockManage&&r.deleteRecords:r.stockManage&&r.deleteRecords&&movement&&!movement.apptId&&(r.allPlanning||movement.employeeId===e.id);
   const result=permitted?cvNightStockEventApply(state,ev,{id:e.id,name:e.name},isoNow()):{ok:false,reason:'Droits insuffisants pour ce mouvement.'};
   if(result.ok){changed=true;addActivity('stock',ev.type==='stock_reverse'?'Contre-mouvement employé':ev.type==='stock_archive'?(ev.value.action==='archive'?'Article archivé':'Article restauré'):'Mouvement employé',String(e.name||'Membre')+' · '+String(result.item?.name||'Article')+' · '+num(result.qty)+' '+result.unit)}
   results.push({id:ev.id,ok:!!result.ok,message:result.ok?'Mouvement enregistré':result.reason||'Mouvement refusé.'});seen.add(ev.id);continue
@@ -1812,7 +1816,7 @@ applyEmployeeEvents=function(e,events){if(e.accessRevoked||!cvNightSafeMemberId(
  }
  let v=ev.value||{},module=Object.hasOwn(memberCollections,v.collection)?memberCollections[v.collection]:null,records=module?state[v.collection]:null,existing=Array.isArray(records)?records.find(x=>x.id===ev.targetId):null,ok=!!module&&Array.isArray(records)&&!!r[module]&&['upsert','delete'].includes(v.op);
  const bookingBlock=v.collection==='appts'?(v.op==='delete'?cvNightAppointmentDeleteBlock(state,ev.targetId):'')||cvNightEmployeeBookingBlock(existing,v.op,v.record):v.collection==='quotes'&&v.op==='delete'?cvNightQuoteDeleteBlock(state,ev.targetId):v.collection==='payments'&&v.op==='delete'&&existing&&(blockedDeleteAppts.has(String(existing.apptId))||blockedDeleteQuotes.has(String(existing.quoteId)))?'Encaissement conservé : la suppression du dossier lié est refusée.':'';if(bookingBlock)ok=false;
- const stockHistoryBlocked=v.collection==='stock'&&blockedStockItems.has(String(ev.targetId))||v.collection==='stockMovements'&&(blockedStockItems.has(String(existing?.stockId||v.record?.stockId||''))||!existing&&/^cv-stock-(?:event|reversal)-/.test(String(ev.targetId)));
+ const stockHistoryBlocked=v.collection==='stock'&&blockedStockItems.has(String(ev.targetId))||v.collection==='stockMovements'&&(!!existing?.apptId||blockedStockItems.has(String(existing?.stockId||v.record?.stockId||''))||!existing&&/^cv-stock-(?:event|reversal)-/.test(String(ev.targetId)));
  if(stockHistoryBlocked)ok=false;
  if(v.collection==='appts'&&existing&&!r.allPlanning&&existing.employeeId!==e.id)ok=false;
  if(v.collection==='appts'&&!r.allPlanning&&v.record?.employeeId!==e.id)ok=false;
