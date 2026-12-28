@@ -488,3 +488,5 @@ async function testExactQuoteLookup(){
  assert.equal(await run(),true);console.log('PASS : devis recherché par identifiant exact même avec un historique volumineux, réponse incorrecte refusée.');
 }
 testExactQuoteLookup().catch(e=>{console.error(e);process.exitCode=1});
+
+assert.ok(html.includes('Suivi indisponible')&&html.includes("cvNightJobCanNotify(state,a)&&cvNightJobTrackingOpen(a.date)?'':'disabled'"));assert.ok(read('crm-v19.js').includes("cancelled?'Rendez-vous annulé':'Suivi expiré'"));console.log('PASS : état suivi indisponible et annulation visibles dans la fiche, nouveau partage désactivé.');
