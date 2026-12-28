@@ -145,14 +145,16 @@ function cv19ClientLedger(records,appointments,quotes,payments,signedCents){
  const financeGroups=typeof cvNightFinanceBookingGroups==='function'?cvNightFinanceBookingGroups(appointments||[]).filter(g=>g.members.some(a=>clients.has(String(a.clientId)))):null;
  if(financeGroups)for(const g of financeGroups){if(g.conflict)continue;for(const a of g.members)appts.set(String(a.id),a)}
  const quoteMap=new Map((quotes||[]).filter(q=>q?.id&&clients.has(String(q.clientId))).map(q=>[String(q.id),q]));
- const values=new Map(),seen=new Set(),rows=[];let gross=0,refunds=0,unallocatedQuote=0,invalid=0;
- const cents=v=>{if(v===null||v===undefined||String(v).trim()==='')return null;const n=Number(v),x=Math.round(n*100);return Number.isFinite(n)&&n>=0&&Number.isSafeInteger(x)?x:null};
- for(const p of payments||[]){
-  if(!p?.id||seen.has(String(p.id)))continue;
+ const values=new Map(),rows=[],journal=cvNightFinanceCanonicalMovements(payments);let gross=0,refunds=0,unallocatedQuote=0,invalid=0;
+ const linkedToClient=p=>p?.apptId?appts.has(String(p.apptId)):p?.quoteId&&quoteMap.has(String(p.quoteId));
+ const journalIssues=journal.issues.filter(issue=>issue.variants.some(linkedToClient));
+ const duplicateCash=journal.rows.filter(p=>journal.duplicateIds.has(String(p.id))&&linkedToClient(p)).length;
+ const cents=cvNightFinanceCents;
+ for(const p of journal.rows){
   const a=p.apptId?appts.get(String(p.apptId)):null,q=!p.apptId&&p.quoteId?quoteMap.get(String(p.quoteId)):null;if(!a&&!q)continue;
-  seen.add(String(p.id));const amount=cents(p.amount),value=amount===null?null:signedCents(p);
+  const amount=cents(p.amount),value=amount===null?null:signedCents(p);
   if(amount===null)invalid++;else{if(p.type==='Remboursement')refunds+=amount;else gross+=amount;if(a)values.set(String(a.id),(values.get(String(a.id))||0)+value);else unallocatedQuote+=value}
-  rows.push({id:p.id,date:p.date,method:String(p.method||'Autre'),type:String(p.type||'Paiement'),label:String(a?.service||q?.number||q?.service||'Règlement'),vehicle:String(a?.vehicle||q?.vehicle||''),value,quoteOnly:!!q});
+  rows.push({id:p.id,date:p.date,method:String(p.method||'Autre'),type:String(p.type||'Paiement'),label:String(a?.service||q?.number||q?.service||'Règlement'),vehicle:String(a?.vehicle||q?.vehicle||''),value,quoteOnly:!!q,duplicate:journal.duplicateIds.has(String(p.id)),receipt:!!p.portalSessionId});
  }
  const groups=financeGroups||cv19MergeBookingRows([...appts.values()].map(a=>({a,active:a.status!=='Annulé',unseen:false})));
  const gAlias=(g,m)=>g.aliases||m.length>1;let finished=0,upcoming=0,duplicates=financeGroups?0:Math.max(0,scoped.length-appts.size),uncertain=0,overpaid=0;
@@ -160,12 +162,12 @@ function cv19ClientLedger(records,appointments,quotes,payments,signedCents){
   const price=cents(a.price),states=new Set(members.map(x=>String(x.status||''))),prices=new Set(members.map(x=>cents(x.price)));
   if(gAlias(group,members))duplicates++;
   if(group.allCancelled)continue;
-  if(group.conflict||states.size>1||prices.size>1||price===null){uncertain++;continue}
+  if(group.conflict||states.size>1||prices.size>1||price===null||cvNightFinanceGroupJournalIssue(journal,{...group,ids:group.ids||members.map(x=>String(x.id)),members})||cvNightFinanceGroupQuoteOnly(journal,{...group,members}).length){uncertain++;continue}
   if(a.status==='Annulé')continue;const paid=members.reduce((sum,x)=>sum+(values.get(String(x.id))||0),0),due=Math.max(0,price-paid);
   if(paid>price)overpaid++;if(['Terminé','Livré'].includes(a.status))finished+=due;else upcoming+=due;
  }
  rows.sort((a,b)=>(Date.parse(b.date)||0)-(Date.parse(a.date)||0));
- return{gross,refunds,net:gross-refunds,finished,upcoming,unallocatedQuote,duplicates,uncertain,invalid,overpaid,rows};
+ return{gross,refunds,net:gross-refunds,finished,upcoming,unallocatedQuote,duplicates,uncertain,invalid,overpaid,rows,journalIssues:journalIssues.length,duplicateCash};
 }
 /* Recherche CRM normalisée : accent, espaces, téléphone, immatriculation. */
 function cv19ContactMatches(value, query){
@@ -321,8 +323,8 @@ function installCv19(){
  const appointmentDisplay=a=>{const l=leadFor(a),p=details(l,a);return `<span><b>${esc(a.service||'Prestation')}</b><small>${safeDate(a.date)} · ${esc(a.vehicle||'Véhicule non renseigné')}</small>${[p['Vitres à teinter'],p.Teinte,p.Formule,p['Année du véhicule'],p.Immatriculation||a.plate].filter(has).length?`<small>${esc([p['Vitres à teinter'],p.Teinte,p.Formule,p['Année du véhicule'],p.Immatriculation||a.plate].filter(has).join(' · '))}</small>`:''}</span><span class="cv19-end">${has(a.price)&&(+a.price>0||readPrice(l)===0)?`<b>${euro(a.price)}</b>`:''}<span class="status ${statusClass(a.status)}">${esc(a.status)}</span></span>`};
  function groupView(group){if(!group)return;const c=group.record,records=group.records,contact=identity([c,...records]),storedArchived=cv19ClientStoredArchived(records),anyArchived=records.some(r=>r.cvClientArchivedAt),archiveView=cv19ClientArchiveView(state,records),allClientGroups=v17ClientGroups(),clientHistory=cv19ClientAppointments(state,records),apps=clientHistory.rows,next=upcoming(apps),old=apps.filter(a=>!next.includes(a)),qs=quoteRows(records),ms=contactMail(records),requests=leads().filter(l=>apps.some(a=>leadFor(a)?.id===l.id)||!apptFor(l)&&cv19ContactMatchesUniqueGroup(records,allClientGroups,l,same)).sort(sortDate),related=(state.prospects||[]).filter(p=>cv19ContactMatchesUniqueGroup(records,allClientGroups,p,same));
  const ledger=cv19ClientLedger(records,state.appts||[],qs,state.payments||[],cvNightSignedPaymentCents),money=c=>euro(c/100);
- const ledgerBody=`<div class="cv19-contactcard"><div class="cv19-ledger-grid"><div><small>Net encaissé</small><b>${money(ledger.net)}</b></div><div><small>Reste · prestations terminées</small><b>${money(ledger.finished)}</b></div><div><small>Reste · autres RDV</small><b>${money(ledger.upcoming)}</b></div></div><p class="sub">Encaissements ${money(ledger.gross)} · remboursements ${money(ledger.refunds)}. Les devis non réglés ne sont pas comptés comme encaissements.</p>${ledger.unallocatedQuote!==0?'<p class="sub">Règlements rattachés seulement aux devis : '+money(ledger.unallocatedQuote)+' (non déduits du reste des RDV).</p>':''}${ledger.duplicates||ledger.uncertain||ledger.invalid||ledger.overpaid?'<p class="notice">'+esc([ledger.duplicates?ledger.duplicates+' groupe(s) de RDV avec alias, comptés une seule fois':'',ledger.uncertain?ledger.uncertain+' RDV aux données incohérentes, exclus du reste':'',ledger.invalid?ledger.invalid+' montant(s) invalide(s), à vérifier':'',ledger.overpaid?ledger.overpaid+' trop-perçu(s), à vérifier':''].filter(Boolean).join(' · '))+'</p>':''}</div>`;
- const ledgerRows=actionRows(ledger.rows,'payment',p=>`<span><b>${esc(p.type)} · ${esc(p.label)}</b><small>${safeDate(p.date)} · ${esc(p.method)}${p.vehicle?' · '+esc(p.vehicle):''}${p.quoteOnly?' · Devis seulement':''}</small></span><b class="${p.value!==null&&p.value<0?'red':'green'}">${p.value===null?'À vérifier':money(p.value)}</b>`);
+ const ledgerBody=`<div class="cv19-contactcard"><div class="cv19-ledger-grid"><div><small>Net encaissé</small><b>${money(ledger.net)}</b></div><div><small>Reste · prestations terminées</small><b>${money(ledger.finished)}</b></div><div><small>Reste · autres RDV</small><b>${money(ledger.upcoming)}</b></div></div><p class="sub">Encaissements ${money(ledger.gross)} · remboursements ${money(ledger.refunds)}. Les devis non réglés ne sont pas comptés comme encaissements.</p>${ledger.unallocatedQuote!==0?'<p class="sub">Règlements rattachés seulement aux devis : '+money(ledger.unallocatedQuote)+' (non déduits du reste des RDV).</p>':''}${ledger.duplicates||ledger.uncertain||ledger.invalid||ledger.overpaid||ledger.journalIssues||ledger.duplicateCash?'<p class="notice">'+esc([ledger.duplicates?ledger.duplicates+' groupe(s) de RDV avec alias, comptés une seule fois':'',ledger.uncertain?ledger.uncertain+' RDV aux données incohérentes, exclus du reste':'',ledger.invalid?ledger.invalid+' montant(s) invalide(s), à vérifier':'',ledger.overpaid?ledger.overpaid+' trop-perçu(s), à vérifier':'',ledger.journalIssues?ledger.journalIssues+' mouvement(s) contradictoire(s) exclu(s) des encaissements nets':'',ledger.duplicateCash?ledger.duplicateCash+' règlement(s) avec copie identique, compté(s) une seule fois':''].filter(Boolean).join(' · '))+'</p>':''}</div>`;
+ const ledgerRows=actionRows(ledger.rows,'payment',p=>`<span><b>${esc(p.type)} · ${esc(p.label)}</b><small>${safeDate(p.date)} · ${esc(p.method)}${p.vehicle?' · '+esc(p.vehicle):''}${p.quoteOnly?' · Devis seulement':''}${p.duplicate?' · Copie identique':''}${p.receipt?' · Reçu conservé':''}</small></span><b class="${p.value!==null&&p.value<0?'red':'green'}">${p.value===null?'À vérifier':money(p.value)}</b>`);
  const ledgerSection=section('Règlements liés',ledgerBody+(ledger.rows.length>8?'<details><summary>Voir les '+ledger.rows.length+' règlements</summary>'+ledgerRows+'</details>':ledgerRows||empty('Aucun règlement rattaché à cette fiche')),ledger.rows.length);
  const vehicleHistory=cv19VehicleHistory(records,apps,a=>{const l=leadFor(a),d=details(l,a);return{model:l?.vehicle,plate:d.Immatriculation,year:d['Année du véhicule'],signedPlates:cv19SignedAppointmentPlates(state,a)}});
  const historyFilter=vehicleHistory.rows.length?'<div class="cv19-filter"><label for="cv19VehicleHistoryFilter">Filtrer les rendez-vous par véhicule</label><select id="cv19VehicleHistoryFilter"><option value="all">Tous les véhicules</option>'+vehicleHistory.rows.map((v,i)=>'<option value="'+i+'">'+esc(v.label)+' ('+v.count+' RDV)</option>').join('')+'</select></div><p class="sub">Les dossiers sans plaque restent séparés : aucune attribution automatique. Devis, mails et règlements ne sont pas filtrés.</p>':'';
@@ -336,7 +338,7 @@ function installCv19(){
  const historyRoot=document.getElementById('cv19VehicleHistoryRows'),vehicleSelect=document.getElementById('cv19VehicleHistoryFilter');
  const bindHistory=(future,past)=>{bindRows(historyRoot,'next',future,a=>{if(a)modal('apptEdit',a.id)});bindRows(historyRoot,'past',past,a=>{if(a)modal('apptEdit',a.id)})};bindHistory(next,old);
  if(vehicleSelect)vehicleSelect.onchange=()=>{const key=vehicleSelect.value==='all'?'all':vehicleHistory.rows[Number(vehicleSelect.value)]?.key;if(!key)return;const future=cv19FilterVehicleAppointments(next,vehicleHistory,key),past=cv19FilterVehicleAppointments(old,vehicleHistory,key);historyRoot.innerHTML=historyHtml(future,past);bindHistory(future,past)};
- bindRows(sheet,'quote',qs,q=>modal('quoteView',q.id));bindRows(sheet,'payment',ledger.rows,p=>modal('payEdit',p.id));bindRows(sheet,'mail',ms,cv18MailThread);bindRows(sheet,'lead',requests,leadView);bindIds(sheet);mb.classList.remove('hide')}
+ bindRows(sheet,'quote',qs,q=>modal('quoteView',q.id));bindRows(sheet,'payment',ledger.rows,p=>{if(p&&!p.duplicate&&!p.receipt)modal('payEdit',p.id);else alert('Ce mouvement est conservé sans modification. Consulte le journal des règlements.')});bindRows(sheet,'mail',ms,cv18MailThread);bindRows(sheet,'lead',requests,leadView);bindIds(sheet);mb.classList.remove('hide')}
  function archiveClientSheet(group,action){
  if(memberMode||!group)return;
  const ids=JSON.stringify(group.records.map(r=>String(r.id)).sort()),plan=cv19ClientArchivePlan(state,group.records,action),restoring=action==='restore',title=restoring?'Restaurer la fiche client':'Archiver la fiche client';
