@@ -1,3 +1,20 @@
+let cvNightPlanningQuery='',cvNightPlanningStatus='all';
+function cvNightPlanningFilterRows(snapshot,rows,query='',status='all'){
+ const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),tokens=norm(query).split(' ').filter(Boolean),clients=new Map((snapshot?.clients||[]).filter(c=>c?.id).map(c=>[String(c.id),c]));
+ return (rows||[]).filter(a=>{if(status!=='all'&&a.status!==status)return false;if(!tokens.length)return true;const c=clients.get(String(a.clientId||''))||{},hay=norm([a.vehicle,a.service,a.clientName,c.name,c.plate,c.phone,a.date].filter(Boolean).join(' ')),compact=hay.replace(/ /g,'');return tokens.every(t=>hay.includes(t)||compact.includes(t))});
+}
+function cvNightPlanningFilters(){
+ if(memberMode||!state)return;const page=document.getElementById('planning'),tabs=page?.querySelector('#planTabs');if(!tabs||!page.classList.contains('on'))return;
+ let section=page.querySelector('#cvNightPlanningFilters');if(section)return;
+ section=document.createElement('section');section.id='cvNightPlanningFilters';section.className='card';section.setAttribute('aria-label','Rechercher un rendez-vous');
+ const input=document.createElement('input'),select=document.createElement('select'),clear=document.createElement('button'),help=document.createElement('p'),grid=document.createElement('div');
+ input.type='search';input.placeholder='Client, plaque, véhicule, prestation…';input.setAttribute('aria-label','Rechercher dans le planning');input.value=cvNightPlanningQuery;
+ select.setAttribute('aria-label','Statut du rendez-vous');for(const [v,label] of [['all','Tous les statuts'],['À confirmer','À confirmer'],['Confirmé','Confirmé'],['Véhicule arrivé','Véhicule arrivé'],['En cours','En cours'],['Terminé','Terminé'],['Livré','Livré'],['Annulé','Annulé (onglet Tous)']]){const opt=document.createElement('option');opt.value=v;opt.textContent=label;select.append(opt)}select.value=cvNightPlanningStatus;
+ const render=()=>{clear.disabled=!cvNightPlanningQuery&&cvNightPlanningStatus==='all';renderPlanning()};clear.type='button';clear.className='ghost';clear.textContent='Réinitialiser';clear.disabled=!cvNightPlanningQuery&&cvNightPlanningStatus==='all';
+ input.addEventListener('input',()=>{cvNightPlanningQuery=input.value;render()});select.addEventListener('change',()=>{cvNightPlanningStatus=select.value;render()});clear.addEventListener('click',()=>{cvNightPlanningQuery='';cvNightPlanningStatus='all';input.value='';select.value='all';render()});
+ grid.className='cvpa-filterrow';grid.append(input,select,clear);help.className='sub';help.textContent='Filtre la liste de l’onglet sélectionné, sans modifier les rendez-vous ni les compteurs du calendrier.';section.append(grid,help);tabs.after(section)
+}
+
 function cvNightCalendarShift(year,month,day,delta){
  if(!Number.isInteger(year)||!Number.isInteger(month)||!Number.isInteger(delta)||Math.abs(delta)>120)return null;
  const next=new Date(year,month+delta,1,12),y=next.getFullYear(),m=next.getMonth(),last=new Date(y,m+1,0,12).getDate(),selected=Number(String(day||'').slice(-2)),d=Number.isInteger(selected)&&selected>=1?Math.min(last,selected):1;
@@ -186,5 +203,5 @@ function installCvNightPlanning(){
   for(const r of data.invalid){details.appendChild(make('p','cvpa-label','Date manquante ou invalide'));addRow(r)}
   section.appendChild(details);
  }
- const old=rolePlanning;rolePlanning=function(){old();try{if(memberMode){document.getElementById('cvNightPlanningAudit')?.remove();return}draw()}catch(error){console.warn('Contrôle planning indisponible',error)}};
+ const old=rolePlanning;rolePlanning=function(){old();try{if(memberMode){document.getElementById('cvNightPlanningAudit')?.remove();document.getElementById('cvNightPlanningFilters')?.remove();return}draw();cvNightPlanningFilters()}catch(error){console.warn('Contrôle planning indisponible',error)}};
 }
