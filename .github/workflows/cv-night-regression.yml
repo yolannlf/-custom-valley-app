@@ -1,0 +1,32 @@
+name: Custom Valley – régressions
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'cv-*.js'
+      - 'crm-*.js'
+      - 'cv-*.css'
+      - 'sw.js'
+      - 'manifest.webmanifest'
+      - 'tests/**'
+      - '.github/workflows/cv-night-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cv-regressions-main
+  cancel-in-progress: true
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout (lecture seule)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Tests synthétiques (sans réseau ni données réelles)
+        run: |
+          node --version
+          node tests/night-regression.cjs
