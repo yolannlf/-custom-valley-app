@@ -240,7 +240,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 @media(max-width:729px){.sheet .cv19-quality-line select{font-size:16px;min-height:44px}}@media(max-width:350px){.sheet .cv19-quality-line{grid-template-columns:1fr}}
 </style><link rel="stylesheet" href="crm-v19.css?v=1">
 <link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=20"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=3"></script><script src="cv-night-planning.js?v=4"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=3"></script><script src="cv-night-finance.js?v=6"></script>
-<script src="cv-night-security.js?v=5"></script>
+<script src="cv-night-security.js?v=6"></script>
 <script src="cv-night-backup.js?v=1"></script>
 </head>
 <body class="cv181-loading">
@@ -292,7 +292,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 <div id="mb" class="sheetbg hide" onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
 <script>
 
-let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 04h05';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 04h08';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const localDateKey=(value=new Date())=>{let d=value instanceof Date?value:new Date(value);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},todayKey=()=>localDateKey(),monthKey=()=>todayKey().slice(0,7),isoNow=()=>new Date().toISOString(),fmtDate=x=>new Date(x).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}),fmtDT=x=>new Date(x).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[c]));
 function blank(){return{version:VERSION,createdAt:isoNow(),clients:[],appts:[],stock:[],stockMovements:[],payments:[],expenses:[],quotes:[],prospects:[],services:defaultServices(),activity:[],reminders:[],alertLog:[],settings:{monthlyGoal:7000,autoLockMin:0,company:'Custom Valley',legalName:'',legalForm:'',capital:'',rcs:'',website:'customvalley.fr',phone:'0781479693',email:'contact@customvalley.fr',instagram:'@customvalley.fr',lastBackup:null,notifications:true,apptReminderHours:24,secondReminderHours:2,smartAssistant:true,laborRate:50,materialMarkup:25,defaultDepositPercent:0,quoteValidity:30,address:'',siret:'',vatMode:'unknown',vatRate:0,vatNote:'',paymentTerms:'Solde à la livraison du véhicule.',voiceReplies:true,voiceName:'',voiceRate:.94,lastQuoteNumber:0}}}
 function defaultServices(){return[
@@ -988,11 +988,16 @@ async function v15PortalApi(action,extra={}){let owner=action.startsWith('owner_
 function v15QuotePublicPayload(q){let recommended=+q.recommendedTotal||+q.total||0,total=+q.total||0,promo=Math.max(0,+q.promotionAmount||recommended-total);return{number:q.number,clientName:q.clientName||'',email:q.clientEmail||'',vehicle:q.vehicle||'',service:q.service||'',details:q.details||'',lines:quoteDisplayLines(q).filter(x=>!x.promo).map(x=>({label:x.label,detail:x.detail||'',qty:x.qty??1,unit:x.unit||'forfait',amount:+x.amount||0})),recommendedTotal:recommended,promotionAmount:promo,total,depositAmount:+q.depositAmount||0,date:q.date,validUntil:q.validUntil,notes:q.notes||'',company:{name:state.settings.company||'Custom Valley',phone:state.settings.phone||'0781479693',email:'customvalley1@gmail.com',website:cvNightWebsite(state.settings.website)||'customvalley.fr'},manualPaymentUrl:cvNightHttpsUrl(state.settings.paymentLink)||''}}
 function v15QuoteLink(q){return `${CV_PUBLIC_SITE}/devis-client.html?t=${encodeURIComponent(q.portalToken||'')}`}
 const cvNightQuotePublishBusy=new Set();
-async function cvNightFindPublishedQuote(q,token){
+async function cvNightOwnerQuoteRecord(id){
+ let result,legacy=false;try{result=await v15PortalApi('owner_quote_lookup',{quote_id:id})}catch(err){if(!/unknown_action/.test(String(err?.message||err)))throw err;legacy=true}
+ if(!legacy){if(result?.ok!==true||!Object.hasOwn(result,'quote')||result.quote!==null&&String(result.quote?.quote_id)!==String(id))throw Error('État du devis en ligne non confirmé.');return{record:result.quote,complete:true}}
  const list=await v15PortalApi('owner_quote_updates');
  if(list?.ok!==true||!Array.isArray(list.quotes))throw Error('État des devis en ligne non confirmé.');
- const record=list.quotes.find(x=>String(x.quote_id)===String(q.id));
- if(!record)return{exists:false,complete:list.quotes.length<250};
+ return{record:list.quotes.find(x=>String(x.quote_id)===String(id))||null,complete:list.quotes.length<250}
+}
+async function cvNightFindPublishedQuote(q,token){
+ const lookup=await cvNightOwnerQuoteRecord(q.id),record=lookup.record;
+ if(!record)return{exists:false,complete:lookup.complete};
  if(!cvNightPortalToken(token))throw Error('Un devis en ligne existe déjà. Synchronise l’appareil qui a généré son lien.');
  let pub;try{pub=await v15PortalApi('quote_get',{token})}catch(err){throw Error('Un devis en ligne existe déjà mais ce lien ne peut pas être vérifié. Aucun remplacement effectué.')}
  if(pub?.ok!==true||String(pub.quote?.number)!==String(q.number))throw Error('Lien du devis existant incohérent. Aucun remplacement effectué.');
@@ -1036,7 +1041,9 @@ async function v15PublishQuote(id,silent=false){
   q=state.quotes.find(x=>x.id===id);if(!q||q.portalPendingToken!==token||JSON.stringify(q.portalPendingPayload)!==JSON.stringify(payload)||!['Brouillon','Envoyé'].includes(q.status))throw Error('Le devis a changé pendant le contrôle. Aucun remplacement effectué.');
   if(!recheck.complete)throw Error('Historique en ligne incomplet : aucun remplacement effectué.');
   const published=await v15PortalApi('owner_quote_upsert',{quote_id:q.id,quote_token:token,payload,status:'Envoyé'});
-  if(published?.ok!==true||published.status!=='Envoyé')throw Error('Publication non confirmée. Le lien préparé est conservé.');
+  if(published?.ok!==true)throw Error('Publication non confirmée. Le lien préparé est conservé.');
+  if(published.already_published){const current=state.quotes.find(x=>x.id===id);if(!current)throw Error('Dossier local introuvable.');const existing=await cvNightFindPublishedQuote(current,token);if(!existing.exists)throw Error('Document déjà publié mais non retrouvé.');return await cvNightCommitQuotePortal(id,token,existing.record)}
+  if(published.status!=='Envoyé')throw Error('Publication non confirmée. Le lien préparé est conservé.');
   return await cvNightCommitQuotePortal(id,token,{quote_id:id,status:'Envoyé',updated_at:published.updated_at||isoNow(),payload:{number:q.number}})
  }catch(err){if(!silent)alert('Lien devis non confirmé : '+String(err?.message||err));return false}
  finally{cvNightQuotePublishBusy.delete(id)}
@@ -1045,8 +1052,8 @@ async function v15CancelQuotePreparation(id){
  if(cvNightQuotePublishBusy.has(id))return;const q=state.quotes.find(x=>x.id===id);
  if(!q?.portalPendingToken||!confirm('Annuler la préparation de ce lien non confirmé ? Aucun devis déjà publié ne sera supprimé.'))return;
  cvNightQuotePublishBusy.add(id);
- try{const r=await v15PortalApi('owner_quote_updates');if(r?.ok!==true||!Array.isArray(r.quotes)||r.quotes.length>=250)throw Error('Historique en ligne non confirmé.');
-  if(r.quotes.some(x=>String(x.quote_id)===String(id)))throw Error('Le devis existe en ligne. Termine la vérification du lien au lieu de l’annuler.');
+ try{const r=await cvNightOwnerQuoteRecord(id);if(!r.complete)throw Error('Historique en ligne non confirmé.');
+  if(r.record)throw Error('Le devis existe en ligne. Termine la vérification du lien au lieu de l’annuler.');
   const current=state.quotes.find(x=>x.id===id);if(!current||current.portalPendingToken!==q.portalPendingToken)throw Error('Le devis a changé.');
   const pending={portalPendingToken:current.portalPendingToken,portalPendingPayload:current.portalPendingPayload,portalPendingAt:current.portalPendingAt};delete current.portalPendingToken;delete current.portalPendingPayload;delete current.portalPendingAt;try{await save(true)}catch(err){Object.assign(current,pending);throw err}closeM();render()
  }catch(err){alert('Préparation conservée : '+String(err?.message||err))}finally{cvNightQuotePublishBusy.delete(id)}

@@ -118,7 +118,7 @@ function cvNightPortalAmount(v){if(typeof v!=='number'||!Number.isFinite(v)||v<=
 function cvNightQuoteRemotePlan(snapshot,q,remote){
  const patch={},issues=[],terminal=['Accepté','Refusé','Acompte payé'],allowed=['Brouillon','Envoyé','Accepté','Refusé','Acompte payé','Expiré'];let payment=null;
  if(!remote||String(remote.quote_id)!==String(q.id)||!allowed.includes(remote.status))return{patch,payment,issue:'Réponse du devis en ligne incohérente.'};
- const p=remote.payload||{},accept=p.acceptance,refuse=p.refusal,paid=p.payment;
+ const p=remote.payload||{},accept=p.acceptance,refuse=p.refusal,paid=p.payment;if(cvNightPortalAmount(p.total)!==null&&cvNightPortalAmount(Number(q.total))!==cvNightPortalAmount(p.total))issues.push('Le montant du devis publié diffère du dossier local. Conserve le document en ligne et vérifie la fiche avant toute correction.');
  const acceptValid=!!(accept&&typeof accept.name==='string'&&accept.name.trim()&&Number.isFinite(Date.parse(accept.acceptedAt))&&accept.signature);
  const refuseValid=!!(refuse&&Number.isFinite(Date.parse(refuse.at)));
  let status=remote.status;
