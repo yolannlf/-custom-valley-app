@@ -19,6 +19,34 @@ function cvNightFinanceBookingGroups(appointments){
  })
 }
 function cvNightFinanceGroupFor(rows,id){return id===undefined||id===null||id===''?null:cvNightFinanceBookingGroups(rows).find(g=>g.ids.includes(String(id)))||null}
+
+/* Internal cash journal only: typed selection, integer-cent limits and coherent aliases. */
+function cvNightFinancePaymentLimit(snapshot,id,type,existing){return cvNightFinanceLimitForGroup(snapshot,id,type,existing,id?cvNightFinanceGroupFor(snapshot?.appts||[],id):null)}
+function cvNightFinanceLimitForGroup(snapshot,id,type,existing,group,records){
+ const refund=type==='Remboursement';
+ if(!['Acompte','Solde','Paiement','Remboursement'].includes(type))return{ok:false,reason:'Type de mouvement invalide.'};
+ if(!id)return{ok:true,free:true,min:1,max:Number.MAX_SAFE_INTEGER};
+ if(!group)return{ok:false,reason:'Rendez-vous introuvable.'};
+ if(group.conflict)return{ok:false,reason:'Rendez-vous à vérifier : '+group.issues.join(' · ')+'.'};
+ const cancelledCorrection=!refund&&group.allCancelled&&existing&&existing.type!=='Remboursement'&&group.ids.includes(String(existing.apptId));
+ if(!refund&&group.allCancelled&&!cancelledCorrection)return{ok:false,reason:'Rendez-vous annulé : aucun encaissement supplémentaire.'};
+ const ids=new Set(group.ids),rows=(records??snapshot?.payments??[]).filter(p=>ids.has(String(p.apptId))&&(!existing||p.id!==existing.id));
+ let net=0;for(const p of rows){const cents=cvNightFinanceCents(p.amount);if(cents===null)return{ok:false,reason:'Un règlement associé présente un montant invalide.'};net+=p.type==='Remboursement'?-cents:cents;if(!Number.isSafeInteger(net))return{ok:false,reason:'Montants associés à vérifier.'}}
+ const max=refund?Math.max(0,net):Math.min(Math.max(0,group.price-net),cancelledCorrection?(cvNightFinanceCents(existing.amount)??0):Number.MAX_SAFE_INTEGER),min=refund?1:Math.max(1,-net);
+ return Number.isSafeInteger(max)?{ok:true,group,net,min,max,free:false}:{ok:false,reason:'Montants associés à vérifier.'};
+}
+function cvNightFinancePaymentAllowed(snapshot,id,type,amount,existing){
+ const limit=cvNightFinancePaymentLimit(snapshot,id,type,existing),cents=cvNightFinanceCents(amount);
+ return limit.ok&&cents!==null&&cents>=limit.min&&cents<=limit.max;
+}
+function cvNightFinancePaymentChoices(snapshot,type){
+ const byId=new Map();for(const p of snapshot?.payments||[]){const key=String(p.apptId||'');if(!byId.has(key))byId.set(key,[]);byId.get(key).push(p)}
+ return cvNightFinanceBookingGroups(snapshot?.appts||[]).flatMap(g=>{
+  const limit=cvNightFinanceLimitForGroup(snapshot,g.a.id,type,null,g,g.ids.flatMap(id=>byId.get(id)||[]));
+  return limit.ok&&limit.max>=limit.min?[{a:g.a,limit}]:[];
+ });
+}
+
 function cvNightFinanceReport(snapshot,period='all',query='',now=Date.now()){
  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
  const tokens=norm(query).split(' ').filter(Boolean);
