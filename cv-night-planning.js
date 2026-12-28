@@ -1,4 +1,29 @@
 
+/* Existing workshop tasks: one record, optional priority, no duplicate dashboard. */
+function cvNightTaskPriority(t){return t?.priority==='urgent'?'urgent':'normal'}
+function cvNightTaskDay(t){const s=String(t?.due||'').slice(0,10);return cvNightReminderDay(s)?s:''}
+function cvNightTaskRevision(t){return JSON.stringify([t?.id,t?.title,t?.employeeId||'',t?.due||'',cvNightTaskPriority(t),!!t?.done,t?._updatedAt||''])}
+function cvNightTaskInput(snapshot,fields){
+ const title=String(fields?.title||'').trim(),employeeId=String(fields?.employeeId||''),due=String(fields?.due||''),priority=String(fields?.priority||'normal');
+ if(!title||title.length>300)return {ok:false,reason:'Renseigne un titre de tâche (300 caractères maximum).'};
+ if(due&&!cvNightReminderDay(due))return {ok:false,reason:'Renseigne une échéance valide.'};
+ if(employeeId&&!(snapshot?.employees||[]).some(e=>String(e.id)===employeeId))return {ok:false,reason:'Choisis un membre existant ou laisse la tâche non attribuée.'};
+ if(!['normal','urgent'].includes(priority))return {ok:false,reason:'Priorité invalide.'};
+ return{ok:true,record:{title,employeeId,due,priority}}
+}
+function cvNightTaskDuplicate(tasks,record,excluded=''){
+ const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
+ return (tasks||[]).find(t=>t.id!==excluded&&!t.done&&norm(t.title)===norm(record.title)&&String(t.employeeId||'')===record.employeeId&&String(t.due||'')===record.due)||null
+}
+function cvNightTaskRows(snapshot,filter='open',today=new Date().toISOString().slice(0,10)){
+ const entries=(snapshot?.tasks||[]).filter(t=>t?.id).map(t=>({t,day:cvNightTaskDay(t),urgent:cvNightTaskPriority(t)==='urgent',done:!!t.done,invalid:!!t.due&&!cvNightTaskDay(t)}));
+ const counts={all:entries.length,open:entries.filter(x=>!x.done).length,late:entries.filter(x=>!x.done&&x.day&&x.day<today).length,today:entries.filter(x=>!x.done&&x.day===today).length,done:entries.filter(x=>x.done).length,unassigned:entries.filter(x=>!x.done&&!x.t.employeeId).length,urgent:entries.filter(x=>!x.done&&x.urgent).length};
+ const bucket=x=>x.done?5:x.day&&x.day<today?0:x.day===today?1:x.invalid?2:x.day?3:4;
+ const rows=entries.filter(x=>filter==='all'||filter==='open'&&!x.done||filter==='late'&&!x.done&&x.day&&x.day<today||filter==='today'&&!x.done&&x.day===today||filter==='done'&&x.done||filter==='unassigned'&&!x.done&&!x.t.employeeId||filter==='urgent'&&!x.done&&x.urgent).sort((a,b)=>bucket(a)-bucket(b)||Number(b.urgent)-Number(a.urgent)||(a.day||'9999').localeCompare(b.day||'9999')||String(a.t.title||'').localeCompare(String(b.t.title||''),'fr')).map(x=>x.t);
+ return{rows,counts}
+}
+
+
 /* Internal reminders, separate from customer confirmation/24h email queues. */
 function cvNightReminderDay(s){return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T12:00:00Z'))&&new Date(s+'T12:00:00Z').toISOString().slice(0,10)===s}
 function cvNightReconcileReminders(snapshot,now=Date.now(),makeId=()=>String(now)){
