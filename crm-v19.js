@@ -120,6 +120,23 @@ function cv19MergeBookingRows(candidates){
   return {...best,members,unseen:!!best.active&&!members.some(a=>!!a.newRdvSeenAt)&&group.some(r=>r.unseen)};
  });
 }
+/* Contrôle atelier privé : ne modifie ni les données financières, ni la fiche de réception signée. */
+const CV19_HANDOVER_CHECKS=[
+ ['finish','Finitions / résultat final contrôlés'],
+ ['clean','Véhicule et zones travaillées propres'],
+ ['parts','Clés et accessoires présents'],
+ ['instructions','Consignes d’entretien prêtes'],
+ ['balance','Solde client vérifié (sans déclarer payé)'],
+ ['photos','Photos finales réalisées si utiles']
+];
+function cv19HandoverState(record){
+ const data=record&&typeof record==='object'?record:{},checks={};
+ for(const [key] of CV19_HANDOVER_CHECKS){const v=data.checks?.[key];checks[key]=['ok','na'].includes(v)?v:''}
+ const checked=Object.values(checks).filter(v=>v==='ok').length,notApplicable=Object.values(checks).filter(v=>v==='na').length;
+ return {checks,checked,notApplicable,total:CV19_HANDOVER_CHECKS.length,updatedAt:typeof data.updatedAt==='string'&&Number.isFinite(Date.parse(data.updatedAt))?data.updatedAt:''};
+}
+function cv19HandoverRecord(input,now){const normalized=cv19HandoverState({checks:input});return{version:1,checks:normalized.checks,updatedAt:new Date(now).toISOString()}}
+function cv19HandoverRevision(data){const x=cv19HandoverState(data);return JSON.stringify([x.checks,x.updatedAt])}
 /* Fiche client : seuls les règlements explicitement rattachés sont comptés. */
 function cv19ClientLedger(records,appointments,quotes,payments,signedCents){
  const clients=new Set((records||[]).filter(c=>c?.id).map(c=>String(c.id)));
@@ -176,7 +193,7 @@ function installCv19(){
  const has=v=>v!==undefined&&v!==null&&clean(v)!=='';
  const safeDate=v=>has(v)&&Number.isFinite(Date.parse(v))?fmtDT(v):'Non renseigné';
  const email=v=>v163Email(v),phone=v=>v17Phone(v);
- const same=(a,b)=>{if(!a||!b)return false;const e=email(a.email||a.clientEmail),f=email(b.email||b.clientEmail),p=phone(a.phone||a.clientPhone),q=phone(b.phone||b.clientPhone);return !!((e&&f&&e===f)||((!e||!f)&&p&&q&&p===q))};
+ const same=(a,b)=>{if(!a||!b)return false;if(a.cvContactDistinct||b.cvContactDistinct){const known=r=>(state.clients||[]).includes(r)||(state.prospects||[]).includes(r);if(known(a)&&known(b))return a===b;const x=v17Norm(a.name||a.clientName),y=v17Norm(b.name||b.clientName);if(!x||!y||x!==y)return false}const e=email(a.email||a.clientEmail),f=email(b.email||b.clientEmail),p=phone(a.phone||a.clientPhone),q=phone(b.phone||b.clientPhone);return !!((e&&f&&e===f)||((!e||!f)&&p&&q&&p===q))};
  const matches=(records,row)=>records.some(r=>same(r,row));
  const sortDate=(a,b)=>String(b.created_at||b.createdAt||b.date||'').localeCompare(String(a.created_at||a.createdAt||a.date||''));
  const leads=()=>siteLeads||[];
@@ -309,10 +326,19 @@ const previousLoadCancelled=loadSiteLeads;loadSiteLeads=async function(silent=tr
   async function check(){if(!syncCfg?.token)return;try{const x=await v15PortalApi('owner_vehicle_arrived_status',{appt_id:a.id});current=x.state||'not_queued';draw()}catch(e){}}
   r.querySelector('[data-arrival-refresh]').onclick=check;retry.onclick=async()=>{if(current!=='not_queued')return;a.arrivalMailRequestedAt=a.arrivalMailRequestedAt||isoNow();await save(true);await sendArrival(a);await check()};draw();check();
  }
+ function qualityControls(a,row){
+  if(memberMode||!a||a.status==='Annulé')return;const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
+  const source=cv19HandoverState(a.handoverQuality),detailsEl=el('details');detailsEl.dataset.cv19Quality='1';const summaryEl=el('summary'),status=el('p','','sub'),help=el('p','Contrôle interne facultatif. Enregistrer ne change ni le statut du véhicule, ni le paiement, ni le mail envoyé au client.','sub');
+  let draft={...source.checks},revision=cv19HandoverRevision(a.handoverQuality),saving=false;
+  const list=el('div',undefined,'cv19-quality-grid');const update=()=>{const v=cv19HandoverState({checks:draft});summaryEl.textContent='Contrôle qualité facultatif · '+v.checked+' vérifié(s), '+v.notApplicable+' sans objet sur '+v.total;const changed=JSON.stringify(draft)!==JSON.stringify(cv19HandoverState(apptBy(a.id)?.handoverQuality).checks);status.textContent=changed?'Modifications non enregistrées.':source.updatedAt?'Contrôle enregistré le '+safeDate(source.updatedAt):'Aucun contrôle enregistré.';saveButton.disabled=saving||!changed;};
+  for(const [key,label]of CV19_HANDOVER_CHECKS){const line=el('label',undefined,'cv19-quality-line'),labelText=el('span',label),select=el('select');select.setAttribute('aria-label',label);for(const [v,title]of [['','À vérifier'],['ok','Vérifié'],['na','Sans objet']]){const opt=el('option',title);opt.value=v;select.append(opt)}select.value=draft[key];select.onchange=()=>{draft[key]=select.value;update()};line.append(labelText,select);list.append(line)}
+  const saveButton=el('button','Enregistrer le contrôle','ghost full');saveButton.type='button';saveButton.onclick=async()=>{if(saving||memberMode)return;const current=apptBy(a.id);if(!current||current.status==='Annulé'){status.textContent='Rendez-vous indisponible.';return}if(cv19HandoverRevision(current.handoverQuality)!==revision){status.textContent='Le contrôle a été modifié sur un autre appareil. Ferme et rouvre la fiche avant de recommencer.';return}saving=true;saveButton.disabled=true;const previous=current.handoverQuality,record=cv19HandoverRecord(draft,Date.now());current.handoverQuality=record;try{await save(true);revision=cv19HandoverRevision(record);source.updatedAt=record.updatedAt;status.textContent='Contrôle enregistré. Aucun mail ou règlement modifié.';summaryEl.textContent='Contrôle qualité facultatif · '+cv19HandoverState(record).checked+' vérifié(s), '+cv19HandoverState(record).notApplicable+' sans objet sur '+CV19_HANDOVER_CHECKS.length;}catch(e){if(previous===undefined)delete current.handoverQuality;else current.handoverQuality=previous;status.textContent='Enregistrement impossible. Réessaie.'}finally{saving=false;saveButton.disabled=JSON.stringify(draft)===JSON.stringify(cv19HandoverState(apptBy(a.id)?.handoverQuality).checks)}};
+  detailsEl.append(summaryEl,help,list,status,saveButton);row.querySelector('[data-ready-state]')?.after(detailsEl);update();
+ }
  function readyControls(a,box){
  const lead=leadFor(a),c=clientBy(a.clientId),recipient=email(lead?.email||c?.email),row=document.createElement('div');row.className='cv19-contactcard';row.style.marginTop='12px';
  row.innerHTML='<h3>Fin de la prestation</h3><p class="sub" data-ready-state></p><div class="cv19-buttons"><button type="button" class="primary" data-ready-action>Prêt à récupérer · prévenir par e-mail</button><button type="button" class="ghost" data-ready-refresh>Actualiser</button></div>';
- box.after(row);const stateLabel=row.querySelector('[data-ready-state]'),button=row.querySelector('[data-ready-action]'),refresh=row.querySelector('[data-ready-refresh]');let busy=false,current=a.readyMailState||'not_queued';
+ box.after(row);qualityControls(a,row);const stateLabel=row.querySelector('[data-ready-state]'),button=row.querySelector('[data-ready-action]'),refresh=row.querySelector('[data-ready-refresh]');let busy=false,current=a.readyMailState||'not_queued';
  function draw(){const labels={not_queued:recipient?'Destinataire : '+recipient:'Aucune adresse e-mail renseignée',pending:'Mail en attente d’envoi',sending:'Envoi en cours',sent:'Mail envoyé au client',failed:'Échec de l’envoi : contacte le client par téléphone',unknown:'Envoi non confirmé : vérifier avant tout renvoi',cancelled:'Notification annulée'};stateLabel.textContent=labels[current]||current;button.disabled=busy||!recipient||['Annulé','Livré'].includes(a.status)||current!=='not_queued';button.textContent=current==='sent'?'Client prévenu':'Prêt à récupérer · prévenir par e-mail';refresh.disabled=busy}
  async function check(){if(!syncCfg?.token||busy)return;try{const r=await v15PortalApi('owner_vehicle_ready_status',{appt_id:a.id});current=r.state||'not_queued';draw()}catch(e){if(current==='not_queued')stateLabel.textContent='État de l’envoi à vérifier ; actualise si nécessaire.'}}
  refresh.onclick=check;button.onclick=async()=>{if(busy||current!=='not_queued'||!recipient)return;if(!syncCfg?.token||!navigator.onLine)return alert('Connecte la synchronisation Patron avant de prévenir le client.');const vehicle=a.vehicle||lead?.vehicle||c?.vehicle||'';
