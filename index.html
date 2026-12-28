@@ -239,7 +239,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 .sheet .cv19-quality-line select{width:100%;min-width:0;font-size:13px;padding:8px;border-radius:8px;color:var(--cv-ink);border-color:#8e7c9e;background:#fff}
 @media(max-width:729px){.sheet .cv19-quality-line select{font-size:16px;min-height:44px}}@media(max-width:350px){.sheet .cv19-quality-line{grid-template-columns:1fr}}
 </style><link rel="stylesheet" href="crm-v19.css?v=1">
-<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=19"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=3"></script><script src="cv-night-planning.js?v=4"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=3"></script><script src="cv-night-finance.js?v=6"></script>
+<link rel="stylesheet" href="cv-intake.css?v=2"><script src="cv-intake.js?v=5"></script><script src="crm-v19.js?v=20"></script><script src="cv-night-search.js?v=2"></script><script src="cv-night-workshop.js?v=2"></script><script src="cv-night-nav.js?v=3"></script><script src="cv-night-planning.js?v=4"></script><script src="cv-night-quotes.js?v=2"></script><script src="cv-night-stock.js?v=3"></script><script src="cv-night-finance.js?v=6"></script>
 <script src="cv-night-security.js?v=5"></script>
 <script src="cv-night-backup.js?v=1"></script>
 </head>
@@ -292,7 +292,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 <div id="mb" class="sheetbg hide" onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
 <script>
 
-let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 03h56';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 04h05';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const localDateKey=(value=new Date())=>{let d=value instanceof Date?value:new Date(value);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},todayKey=()=>localDateKey(),monthKey=()=>todayKey().slice(0,7),isoNow=()=>new Date().toISOString(),fmtDate=x=>new Date(x).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}),fmtDT=x=>new Date(x).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[c]));
 function blank(){return{version:VERSION,createdAt:isoNow(),clients:[],appts:[],stock:[],stockMovements:[],payments:[],expenses:[],quotes:[],prospects:[],services:defaultServices(),activity:[],reminders:[],alertLog:[],settings:{monthlyGoal:7000,autoLockMin:0,company:'Custom Valley',legalName:'',legalForm:'',capital:'',rcs:'',website:'customvalley.fr',phone:'0781479693',email:'contact@customvalley.fr',instagram:'@customvalley.fr',lastBackup:null,notifications:true,apptReminderHours:24,secondReminderHours:2,smartAssistant:true,laborRate:50,materialMarkup:25,defaultDepositPercent:0,quoteValidity:30,address:'',siret:'',vatMode:'unknown',vatRate:0,vatNote:'',paymentTerms:'Solde à la livraison du véhicule.',voiceReplies:true,voiceName:'',voiceRate:.94,lastQuoteNumber:0}}}
 function defaultServices(){return[
@@ -1067,7 +1067,7 @@ async function v15PullQuoteUpdates(silent=true){
 
 function v15JobPayload(a){let c=clientBy(a.clientId);return{clientName:c?.name||'',vehicle:a.vehicle||c?.vehicle||'',service:a.service||'',date:a.date,status:a.status||'Confirmé',clientNote:String(a.clientNote||'').trim().slice(0,1000),company:{name:'Custom Valley',phone:state.settings.phone||'0781479693',email:'customvalley1@gmail.com'},reviewUrl:cvNightGoogleReviewUrl(state.settings.googleReviewUrl)||''}}
 function v15JobLink(a){return `${CV_PUBLIC_SITE}/suivi.html?t=${encodeURIComponent(a.portalToken||'')}`}
-const cvNightJobLocks=new Map(),cvNightJobCache=new Map(),cvNightJobRetryAt=new Map();
+const cvNightJobLocks=new Map(),cvNightJobCache=new Map(),cvNightJobRetryAt=new Map();let cvNightManualSyncBusy=false;
 function cvNightJobGroupIds(id){return cvNightAppointmentDeleteIds(state,id).map(String).sort()}
 async function cvNightWithJobLock(id,work,wait=false){
  const ids=cvNightJobGroupIds(id);if(!ids.length)throw Error('Rendez-vous introuvable.');
@@ -1123,7 +1123,7 @@ async function cvNightRevokeJobGroup(id,leadId='',silent=false){
   if(!await syncNow(true))throw Error('Annulation préparée mais synchronisation non confirmée. Réessaie l’annulation ; aucun lien ne sera partagé entre-temps.');
   rows=(state.appts||[]).filter(a=>ids.includes(String(a.id)));
   if(!rows.length||rows.some(a=>!cvNightJobRevocationHold(state,a)))throw Error('Dossier modifié pendant la synchronisation. Réessaie avant de supprimer.');
-  if(leadId){const r=await v15PortalApi('owner_booking_revoke',{lead_id:leadId,appt_id:id});if(r?.ok!==true)throw Error('Annulation de la réservation non confirmée.')}
+  if(leadId){const candidates=[id,...rows.filter(row=>String(row.id)!==String(id)).map(row=>row.id)];let confirmed=false;for(const [n,candidate] of candidates.entries()){try{const r=await v15PortalApi('owner_booking_revoke',{lead_id:leadId,appt_id:candidate});if(r?.ok!==true)throw Error('Annulation de la réservation non confirmée.');confirmed=true;break}catch(e){if(!/tracking_conflict/.test(String(e?.message||e))||n===candidates.length-1)throw e}}if(!confirmed)throw Error('Annulation de la réservation non confirmée.')}
   else for(const row of rows){const r=await v15PortalApi('owner_job_revoke',{appt_id:row.id});if(r?.ok!==true)throw Error('Révocation du suivi non confirmée.')}
   const marks=[];
   for(const row of rows){const arrival=cvNightJobQueueAfterRevoke(await v15PortalApi('owner_vehicle_arrived_status',{appt_id:row.id})),ready=cvNightJobQueueAfterRevoke(await v15PortalApi('owner_vehicle_ready_status',{appt_id:row.id}));marks.push([row.id,{state:'revoked',at:isoNow(),arrival,ready}])}
@@ -1132,12 +1132,18 @@ async function cvNightRevokeJobGroup(id,leadId='',silent=false){
  },true)
 }
 async function v15SyncPublishedJobs(){
- if(memberMode||!syncCfg?.token||!navigator.onLine)return;
- const ids=(state.appts||[]).filter(a=>!cvNightJobIsSite(a)&&(a.portalToken||a.portalPendingToken||a.status==='Annulé'&&cvNightJobHasArtifacts(a)&&!a.portalRevokedAt)).map(a=>a.id);
- for(const id of ids){const a=apptBy(id);if(!a)continue;
-  if(a.status==='Annulé'&&!a.portalRevokedAt){if(cvNightJobLocks.has(String(id))||(cvNightJobRetryAt.get(String(id))||0)>Date.now())continue;cvNightJobRetryAt.set(String(id),Date.now()+60000);try{await cvNightRevokeJobGroup(id,'',true)}catch(e){}continue}
-  if(!cvNightManualJobIssue(state,a))await v15PublishJob(id,true)
- }
+ if(memberMode||!syncCfg?.token||!navigator.onLine||cvNightManualSyncBusy)return;cvNightManualSyncBusy=true;
+ try{
+  const snapshot=(state.appts||[]).filter(a=>!cvNightJobIsSite(a));
+  for(const a of snapshot.filter(a=>a.status!=='Annulé'&&(a.portalToken||a.portalPendingToken))){
+   const current=apptBy(a.id);if(current&&!cvNightManualJobIssue(state,current))await v15PublishJob(current.id,true)
+  }
+  let attempted=0;
+  for(const a of snapshot.filter(a=>a.status==='Annulé'&&!a.portalRevokedAt)){
+   if(attempted>=5)break;const current=apptBy(a.id);if(!current||current.status!=='Annulé'||current.portalRevokedAt||cvNightJobLocks.has(String(a.id))||(cvNightJobRetryAt.get(String(a.id))||0)>Date.now())continue;
+   attempted++;cvNightJobRetryAt.set(String(a.id),Date.now()+60000);try{await cvNightRevokeJobGroup(a.id,'',true)}catch(e){}
+  }
+ }finally{cvNightManualSyncBusy=false}
 }
 
 function v15AddReviewReminder(a,oldStatus){if(!a||oldStatus==='Livré'||a.status!=='Livré'||!cvNightGoogleReviewUrl(state.settings.googleReviewUrl))return false;let key=`review:${a.id}`,exists=(state.reminders||[]).some(r=>r.key===key);if(exists)return false;state.reminders.push({id:uid(),key,title:'Demander un avis client',note:`${clientBy(a.clientId)?.name||a.vehicle||a.service} · prestation livrée`,at:new Date(Date.now()+3600000).toISOString(),type:'avis',linkedId:a.id,done:false,auto:true});return true}
@@ -1747,8 +1753,8 @@ function cvNightOnlineAppointment(a){return !!(a&&(a.siteLeadId||a.siteSubmissio
 function cvNightEmployeeBookingBlock(a,operation,proposed){
  if(!a)return '';
  const web=cvNightOnlineAppointment(a),tracked=web||cvNightJobHasArtifacts(a);
- if(operation==='delete'&&tracked)return 'Supprime ce rendez-vous depuis l’espace Patron pour annuler son suivi et ses rappels.';
- if(tracked&&(proposed?.status==='Annulé'&&a.status!=='Annulé'||a.status==='Annulé'&&proposed?.status&&proposed.status!=='Annulé'||a.portalRevocationPendingAt||a.portalRevokedAt||a.cvOwnerTrackingHold))return 'Annulation ou réactivation d’un rendez-vous suivi : utilise l’espace Patron pour synchroniser les rappels.';
+ if(operation==='delete')return 'Supprime ce rendez-vous depuis l’espace Patron : lui seul peut vérifier et révoquer les liens ou rappels éventuellement créés sur un autre appareil.';
+ if(proposed?.status==='Annulé'&&a.status!=='Annulé'||a.status==='Annulé'&&proposed?.status&&proposed.status!=='Annulé'||tracked&&(a.portalRevocationPendingAt||a.portalRevokedAt||a.cvOwnerTrackingHold))return 'Annulation ou réactivation d’un rendez-vous suivi : utilise l’espace Patron pour synchroniser les rappels.';
  if(!web)return '';
  if(proposed?.date!==undefined&&Date.parse(proposed.date)!==Date.parse(a.date)||proposed?.service!==undefined&&proposed.service!==a.service||proposed?.duration!==undefined&&Number(proposed.duration)!==Number(a.duration))return 'Déplace le rendez-vous du site depuis l’espace Patron pour garder le planning et les rappels synchronisés.';
  return '';

@@ -288,7 +288,7 @@ function installCv19(){
   await syncManual();if(memberMode||!syncCfg?.token||!navigator.onLine||cv19TrackingBusy)return;cv19TrackingBusy=true;
   try{
    const cancelled=(state.appts||[]).filter(a=>isWebsiteBooking(a)&&a.status==='Annulé'&&!a.portalRevokedAt&&cvNightJobRevocation(state,a.id)?.state!=='revoked');
-   for(const a of cancelled){const key=cancelledLeadId(a)||String(a.id);if((cv19CancelRetry.get(key)||0)>Date.now())continue;cv19CancelRetry.set(key,Date.now()+60000);try{await cancelOnline(a,true)}catch(e){}}
+   let attempts=0;for(const a of cancelled){if(attempts>=5)break;const key=cancelledLeadId(a)||String(a.id);if((cv19CancelRetry.get(key)||0)>Date.now())continue;attempts++;cv19CancelRetry.set(key,Date.now()+60000);try{await cancelOnline(a,true)}catch(e){}}
    const candidates=(state.appts||[]).filter(a=>trackingLead(a)&&cvNightJobCanNotify(state,a)&&cvNightJobTrackingOpen(a.date)).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)||(Date.parse(b._updatedAt||b.updatedAt||b.createdAt)||0)-(Date.parse(a._updatedAt||a.updatedAt||a.createdAt)||0)),seen=new Set();
    for(const a of candidates){const id=trackingLead(a);if(seen.has(id))continue;seen.add(id);if(seen.size>20)break;if(cv19TrackingCache.get(id)===JSON.stringify(trackingPayload(a)))continue;try{await syncBooking(a)}catch(e){if(/tracking_revoked/.test(String(e?.message||e)))cv19TrackingCache.set(id,JSON.stringify(trackingPayload(a)))}}
   }finally{cv19TrackingBusy=false}
@@ -308,7 +308,7 @@ function installCv19(){
   let a=apptBy(id);if(!a)return;
   const block=cvNightAppointmentDeleteBlock(state,id);if(block)return alert(block);
   if(memberMode){const reason=cvNightEmployeeBookingBlock(a,'delete');if(reason)return alert(reason);return deleteTracked(id)}
-  if(!isWebsiteBooking(a)&&!cvNightJobHasArtifacts(a))return deleteTracked(id);
+  if(!isWebsiteBooking(a)&&!cvNightJobHasArtifacts(a)&&!syncCfg?.token)return deleteTracked(id);
   if(!confirm('Supprimer ce rendez-vous et annuler ses rappels et son lien de suivi ? Les encaissements sont conservés.'))return;
   const ids=cvNightJobGroupIds(id);
   try{if(isWebsiteBooking(a))await cancelOnline(a);else await cvNightRevokeJobGroup(id)}
@@ -326,7 +326,7 @@ function installCv19(){
  }
  async function cv19CancelBeforeStatus(a,next){
   if(next!=='Annulé'||memberMode)return;
-  if(isWebsiteBooking(a))await cancelOnline(a);else if(cvNightJobHasArtifacts(a))await cvNightRevokeJobGroup(a.id)
+  if(isWebsiteBooking(a))await cancelOnline(a);else if(cvNightJobHasArtifacts(a)||syncCfg?.token)await cvNightRevokeJobGroup(a.id)
  }
  const priorApptStatus=saveApptStatus;let cv19ApptStatusBusy=false;
  saveApptStatus=async function(id){
