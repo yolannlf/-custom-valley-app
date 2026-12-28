@@ -307,7 +307,7 @@ body.cv181-loading #app,body:not(.cv181-loading) #cv181-opening{display:none}
 <div id="mb" class="sheetbg hide" onclick="if(event.target===this)closeM()"><div class="sheet" id="sheet"></div></div>
 <script>
 
-let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 05h08';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let state,planFilter='upcoming',activeMore='';const D='cv_v12_nopin',S='v',VERSION=17.3;const CV_NIGHT_REVISION='28/12/2026 · 05h11';const euro=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2}).format(+n||0),num=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n||0),uid=()=>crypto.randomUUID(),b64=x=>btoa(String.fromCharCode(...new Uint8Array(x))),unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const localDateKey=(value=new Date())=>{let d=value instanceof Date?value:new Date(value);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},todayKey=()=>localDateKey(),monthKey=()=>todayKey().slice(0,7),isoNow=()=>new Date().toISOString(),fmtDate=x=>new Date(x).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}),fmtDT=x=>new Date(x).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[c]));
 function blank(){return{version:VERSION,createdAt:isoNow(),clients:[],appts:[],stock:[],stockMovements:[],payments:[],expenses:[],quotes:[],prospects:[],services:defaultServices(),activity:[],reminders:[],alertLog:[],settings:{monthlyGoal:7000,autoLockMin:0,company:'Custom Valley',legalName:'',legalForm:'',capital:'',rcs:'',website:'customvalley.fr',phone:'0781479693',email:'contact@customvalley.fr',instagram:'@customvalley.fr',lastBackup:null,notifications:true,apptReminderHours:24,secondReminderHours:2,smartAssistant:true,laborRate:50,materialMarkup:25,defaultDepositPercent:0,quoteValidity:30,address:'',siret:'',vatMode:'unknown',vatRate:0,vatNote:'',paymentTerms:'Solde à la livraison du véhicule.',voiceReplies:true,voiceName:'',voiceRate:.94,lastQuoteNumber:0}}}
 function defaultServices(){return[
@@ -451,20 +451,26 @@ function cvNightDialogFocusTarget(focusables,active,reverse=false){
  if(!reverse&&idx===focusables.length-1)return focusables[0];
  return null;
 }
+function cvNightDialogHasSaveAction(labels){return (labels||[]).some(t=>/(?:enregistrer|ajouter|signer|confirmer|valider|créer|envoyer)/i.test(String(t||'')))}
 function installCvNightDialogAccessibility(){
  const backdrop=document.getElementById('mb'),panel=document.getElementById('sheet'),app=document.getElementById('app');if(!backdrop||!panel||!app||panel.dataset.cvDialogReady)return;panel.dataset.cvDialogReady='true';panel.setAttribute('role','dialog');panel.tabIndex=-1;
- let open=false,origin=null,wasInert=false;
+ let open=false,origin=null,wasInert=false,dirty=false,headingRef=null;
  const focusable=()=>[...panel.querySelectorAll('button:not([disabled]),a[href],input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])')].filter(el=>el.tabIndex>=0&&!el.disabled&&el.getClientRects().length>0&&!el.closest('[hidden],[inert]')&&getComputedStyle(el).visibility!=='hidden'&&el.getAttribute('aria-disabled')!=='true');
  const focus=el=>{try{el?.focus({preventScroll:true})}catch(_){try{el?.focus()}catch(_){}}};
  function refresh(){
   const shown=!backdrop.classList.contains('hide');
-  if(!shown){if(open){open=false;panel.removeAttribute('aria-modal');app.inert=wasInert;const fallback=app.querySelector('.nav button.on');focus(origin?.isConnected&&origin.getClientRects().length&&!origin.disabled?origin:fallback);origin=null}return}
-  if(!open){origin=document.activeElement;wasInert=!!app.inert;open=true;app.inert=true;panel.setAttribute('aria-modal','true')}
-  const heading=panel.querySelector('h2,h3');
+  if(!shown){if(open){open=false;dirty=false;headingRef=null;panel.removeAttribute('aria-modal');app.inert=wasInert;const fallback=app.querySelector('.nav button.on');focus(origin?.isConnected&&origin.getClientRects().length&&!origin.disabled?origin:fallback);origin=null}return}
+  if(!open){origin=document.activeElement;wasInert=!!app.inert;open=true;dirty=false;app.inert=true;panel.setAttribute('aria-modal','true')}
+  const heading=panel.querySelector('h2,h3');if(heading!==headingRef){headingRef=heading;dirty=false}
   if(heading){if(!heading.id)heading.id='cvNightDialogHeading';heading.tabIndex=-1;panel.setAttribute('aria-labelledby',heading.id);panel.removeAttribute('aria-label')}
   else{panel.removeAttribute('aria-labelledby');panel.setAttribute('aria-label','Formulaire Custom Valley')}
   if(!panel.contains(document.activeElement)||document.activeElement===panel)focus(heading||panel)
  }
+ const hasWriteAction=()=>cvNightDialogHasSaveAction([...panel.querySelectorAll('button.primary,button[data-save],button[data-final]')].filter(el=>el.getClientRects().length>0).map(el=>el.textContent));
+ const markDirty=e=>{if(!open||e.target?.disabled||!hasWriteAction())return;if(e.target?.matches('input:not([type="search"]),select,textarea,canvas'))dirty=true};
+ panel.addEventListener('input',markDirty);panel.addEventListener('change',markDirty);
+ panel.addEventListener('pointerdown',e=>{if(e.target?.matches('canvas'))markDirty(e)});
+ backdrop.addEventListener('click',e=>{if(open&&dirty&&e.target===backdrop&&!confirm('Fermer sans enregistrer les dernières modifications ?')){e.preventDefault();e.stopImmediatePropagation()}},true);
  panel.addEventListener('keydown',e=>{if(!open||e.key!=='Tab')return;const items=focusable();if(!items.length){e.preventDefault();focus(panel);return}const target=cvNightDialogFocusTarget(items,document.activeElement,e.shiftKey);if(target){e.preventDefault();focus(target)}});
  const observer=new MutationObserver(refresh);observer.observe(backdrop,{attributes:true,attributeFilter:['class']});observer.observe(panel,{childList:true,subtree:true});refresh();
 }
