@@ -4,11 +4,26 @@ function cvNightFinanceMonth(value){
  const p=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit'}).formatToParts(d);
  return p.find(x=>x.type==='year')?.value+'-'+p.find(x=>x.type==='month')?.value;
 }
+/* A site booking may have several local aliases. Group only exact IDs/lead/submission aliases. */
+function cvNightFinanceCents(v){if(v===null||v===undefined||String(v).trim()==='')return null;const n=Number(v);return Number.isFinite(n)&&n>=0&&Number.isSafeInteger(Math.round(n*100))?Math.round(n*100):null}
+function cvNightFinanceBookingGroups(appointments){
+ const raw=Array.isArray(appointments)?appointments:[],byId=new Map(),variants=new Map();
+ for(const a of raw){if(!a?.id)continue;const key=String(a.id);if(!byId.has(key))byId.set(key,a);if(!variants.has(key))variants.set(key,[]);variants.get(key).push(a)}
+ const candidates=[...byId.values()].map(a=>({a,active:a.status!=='Annulé',unseen:false}));
+ const groups=typeof cv19MergeBookingRows==='function'?cv19MergeBookingRows(candidates):candidates.map(r=>({...r,members:[r.a]}));
+ return groups.map(g=>{
+  const members=g.members||[g.a],a=g.a,ids=members.map(x=>String(x.id)),every=ids.flatMap(id=>variants.get(id)||[]),price=cvNightFinanceCents(a?.price),status=String(a?.status||'Confirmé'),prices=new Set(every.map(x=>cvNightFinanceCents(x.price))),statuses=new Set(every.map(x=>String(x.status||'Confirmé'))),clients=new Set(every.map(x=>String(x.clientId||'')).filter(Boolean)),dates=new Set(every.map(x=>Date.parse(x.date)).filter(Number.isFinite)),services=new Set(every.map(x=>String(x.service||'').trim()).filter(Boolean)),issues=[];
+  if(prices.has(null))issues.push('prix non renseigné ou invalide');
+  if(prices.size>1)issues.push('prix différents');if(statuses.size>1)issues.push('statuts différents');if(clients.size>1)issues.push('clients différents');if(dates.size>1)issues.push('dates différentes');if(services.size>1)issues.push('prestations différentes');
+  return{a,members,ids,price,status,conflict:issues.length>0,issues,aliases:every.length>1,allCancelled:every.every(x=>x.status==='Annulé')};
+ })
+}
+function cvNightFinanceGroupFor(rows,id){return id===undefined||id===null||id===''?null:cvNightFinanceBookingGroups(rows).find(g=>g.ids.includes(String(id)))||null}
 function cvNightFinanceReport(snapshot,period='all',query='',now=Date.now()){
  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
  const tokens=norm(query).split(' ').filter(Boolean);
  const matches=fields=>tokens.every(t=>fields.map(norm).some(f=>f.includes(t)||f.replace(/ /g,'').includes(t)));
- const cents=v=>{if(v===null||v===undefined||String(v).trim()==='')return null;const n=Number(v);return Number.isFinite(n)&&n>=0&&Number.isSafeInteger(Math.round(n*100))?Math.round(n*100):null};
+ const cents=cvNightFinanceCents;
  const clients=new Map((snapshot?.clients||[]).map(c=>[c.id,c])),appts=new Map((snapshot?.appts||[]).map(a=>[a.id,a]));
  const payments=(Array.isArray(snapshot?.payments)?snapshot.payments:[]).filter(p=>p?.id).map(p=>{const a=appts.get(p.apptId),c=clients.get(a?.clientId||p.clientId),amount=cents(p.amount),refund=p.type==='Remboursement',name=c?.name||p.clientName||(p.apptId?'Client non retrouvé':'Paiement libre');return {id:p.id,kind:'payment',date:p.date,month:cvNightFinanceMonth(p.date),name:String(name),label:String(a?.service||p.note||'Paiement'),vehicle:String(a?.vehicle||''),method:String(p.method||'Autre'),type:String(p.type||'Paiement'),amount,refund,apptId:p.apptId||'',unlinked:!a,match:matches([name,a?.vehicle,a?.service,p.note,p.method,p.type])}});
  const expenses=(Array.isArray(snapshot?.expenses)?snapshot.expenses:[]).filter(e=>e?.id).map(e=>{const amount=cents(e.amount);return {id:e.id,kind:'expense',date:e.date,month:cvNightFinanceMonth(e.date),name:'',label:String(e.label||'Dépense'),vehicle:'',method:String(e.method||'Autre'),type:String(e.category||'Autre'),amount,refund:false,match:matches([e.label,e.category,e.method])}});
@@ -16,12 +31,15 @@ function cvNightFinanceReport(snapshot,period='all',query='',now=Date.now()){
  const inPeriod=x=>period==='all'||x.month===period,pp=payments.filter(inPeriod),ee=expenses.filter(inPeriod);
  const gross=pp.reduce((s,p)=>s+(!p.refund?(p.amount??0):0),0),refund=pp.reduce((s,p)=>s+(p.refund?(p.amount??0):0),0),spent=ee.reduce((s,e)=>s+(e.amount??0),0);
  const paid=new Map();for(const p of payments){if(!p.apptId||p.amount===null)continue;paid.set(p.apptId,(paid.get(p.apptId)||0)+(p.refund?-p.amount:p.amount))}
- const dues=[];let overpaid=0,invalidPrice=0;
- for(const a of appts.values()){if(a.status==='Annulé')continue;const price=cents(a.price);if(price===null){invalidPrice++;continue}const settled=paid.get(a.id)||0;if(settled>price)overpaid++;const due=Math.max(0,price-settled);if(due<=0)continue;dues.push({id:a.id,name:String(clients.get(a.clientId)?.name||a.clientName||'Client non renseigné'),service:String(a.service||'Prestation'),date:a.date,status:String(a.status||'Confirmé'),price,settled,due,finished:['Terminé','Livré'].includes(a.status)})}
+ const dues=[],uncertainGroups=[];let overpaid=0,invalidPrice=0,aliasGroups=0;
+ for(const g of cvNightFinanceBookingGroups(snapshot?.appts||[])){const a=g.a;if(!a||g.allCancelled)continue;if(g.aliases)aliasGroups++;
+  if(g.conflict){if(g.issues.some(x=>x.includes('prix non renseigné')))invalidPrice++;uncertainGroups.push({id:a.id,name:String(clients.get(a.clientId)?.name||a.clientName||'Client non renseigné'),service:String(a.service||'Prestation'),date:a.date,issues:g.issues});continue}
+  const price=g.price,settled=g.members.reduce((sum,m)=>sum+(paid.get(m.id)||0),0);if(settled>price)overpaid++;const due=Math.max(0,price-settled);if(due<=0)continue;dues.push({id:a.id,name:String(clients.get(a.clientId)?.name||a.clientName||'Client non renseigné'),service:String(a.service||'Prestation'),date:a.date,status:g.status,price,settled,due,finished:['Terminé','Livré'].includes(g.status),aliases:g.aliases})
+ }
  dues.sort((a,b)=>Number(b.finished)-Number(a.finished)||b.due-a.due);
  const finished=dues.filter(a=>a.finished).reduce((s,a)=>s+a.due,0),notFinished=dues.filter(a=>!a.finished).reduce((s,a)=>s+a.due,0);
  const methodMap=new Map();for(const p of pp)if(p.amount!==null)methodMap.set(p.method,(methodMap.get(p.method)||0)+(p.refund?-p.amount:p.amount));
- return {months,gross,refund,net:gross-refund,spent,balance:gross-refund-spent,finished,notFinished,totalDue:finished+notFinished,dues,overpaid,invalidPrice,invalidAmounts:[...pp,...ee].filter(x=>x.amount===null).length,invalidDates:[...payments,...expenses].filter(x=>!x.month).length,unlinked:pp.filter(p=>p.unlinked).length,methods:[...methodMap].sort((a,b)=>b[1]-a[1]),payments:pp.filter(p=>p.match).sort((a,b)=>(Date.parse(b.date)||0)-(Date.parse(a.date)||0)),expenses:ee.filter(e=>e.match).sort((a,b)=>(Date.parse(b.date)||0)-(Date.parse(a.date)||0))};
+ return {months,gross,refund,net:gross-refund,spent,balance:gross-refund-spent,finished,notFinished,totalDue:finished+notFinished,dues,overpaid,invalidPrice,aliasGroups,uncertainGroups,invalidAmounts:[...pp,...ee].filter(x=>x.amount===null).length,invalidDates:[...payments,...expenses].filter(x=>!x.month).length,unlinked:pp.filter(p=>p.unlinked).length,methods:[...methodMap].sort((a,b)=>b[1]-a[1]),payments:pp.filter(p=>p.match).sort((a,b)=>(Date.parse(b.date)||0)-(Date.parse(a.date)||0)),expenses:ee.filter(e=>e.match).sort((a,b)=>(Date.parse(b.date)||0)-(Date.parse(a.date)||0))};
 }
 function cvNightFinanceCSV(report){
  const cell=v=>{let s=String(v??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
@@ -72,6 +90,8 @@ function installCvNightFinance(){
    due.replaceChildren();const dd=make('details');dd.open=dueOpen;dd.addEventListener('toggle',()=>{dueOpen=dd.open});dd.appendChild(make('summary','',report.dues.length+' RDV avec solde à recevoir'));
    dd.appendChild(make('p','cvnf-note','Prestations terminées : '+money(report.finished)+' · Prestations non terminées : '+money(report.notFinished)+'. Ces montants ne sont pas encaissés.'));
    if(report.overpaid||report.invalidPrice)dd.appendChild(make('p','cvnf-note','À vérifier : '+report.overpaid+' trop-perçu(s), '+report.invalidPrice+' montant(s) de RDV non renseigné(s).'));
+   if(report.aliasGroups)dd.appendChild(make('p','cvnf-note',report.aliasGroups+' groupe(s) de rendez-vous avec alias : les groupes cohérents ne sont comptés qu’une fois.'));
+   if(report.uncertainGroups.length){dd.appendChild(make('p','cvnf-note','Attention : '+report.uncertainGroups.length+' dossier(s) incohérent(s) exclu(s) du reste à encaisser, sans suppression. Ouvre-les pour vérifier.'));for(const r of report.uncertainGroups){const b=make('button','cvnf-due-row');b.type='button';const left=make('span');left.append(make('b','',r.name+' · '+r.service),make('small','',r.issues.join(' · ')));b.append(left,make('span','status warn','À vérifier'));b.onclick=()=>modal('apptEdit',r.id);dd.appendChild(b)}}
    for(const r of report.dues){const b=make('button','cvnf-due-row');b.type='button';const left=make('span');left.append(make('b','',r.name),make('small','',[r.service,fmt(r.date),r.status].join(' · ')));b.append(left,make('b','',money(r.due)));b.addEventListener('click',()=>{if(!memberMode&&(state.appts||[]).some(a=>a.id===r.id))modal('apptEdit',r.id)});dd.appendChild(b)}
    due.appendChild(dd);const methods=make('details');methods.appendChild(make('summary','','Encaissements nets par moyen de paiement'));if(!report.methods.length)methods.appendChild(make('p','cvnf-note','Aucun encaissement pour cette période.'));for(const [method,value] of report.methods){const p=make('p','cvnf-note',method+' : '+money(value));methods.appendChild(p)}due.appendChild(methods);
    note.textContent='Montants saisis dans Custom Valley, pas un relevé bancaire ni un résultat comptable. Recherche dans les listes uniquement.'+(report.invalidAmounts||report.invalidDates?' À vérifier : '+report.invalidAmounts+' montant(s) invalide(s), '+report.invalidDates+' date(s) manquante(s).':'')+(report.unlinked?' '+report.unlinked+' paiement(s) sans RDV lié.':'');
